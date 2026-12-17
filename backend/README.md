@@ -52,9 +52,15 @@ curl -s -X POST http://127.0.0.1:8787/api/v1/sessions \
 
 curl -s http://127.0.0.1:8787/api/v1/sessions/summary
 # {"sessions":1,"prompts_used":3,"confirmed_cues":2,"skipped_cues":1,
-#  "uncertain_cues":0,"approved_moves":4,"total_duration_ms":3000,
-#  "by_mode":{"ACCESSIBILITY":{...},"REHABILITATION":{...}}}
+#  "uncertain_cues":0,"approved_moves":4,"completed_moves":3,"cancelled_moves":1,
+#  "total_duration_ms":3000,"by_mode":{"ACCESSIBILITY":{...},"REHABILITATION":{...}}}
 ```
+
+`approved_moves` counts moves the session policy approved for dispatch; `completed_moves`
+and `cancelled_moves` are Android's reconciled gesture outcomes (`onCompleted` versus
+`onCancelled`, refused dispatches or rejections after approval). A gesture still in flight
+when the session stopped is approved but has no outcome yet, so
+`completed_moves + cancelled_moves <= approved_moves`.
 
 ### Filters
 
@@ -102,7 +108,7 @@ sides are pinned to the same format.
 ```json
 {
   "schema": "swarplay.session-history",
-  "version": 1,
+  "version": 2,
   "exported_at": 1765000000000,
   "sessions": [
     {
@@ -114,17 +120,22 @@ sides are pinned to the same format.
       "confirmed_cues": 2,
       "skipped_cues": 1,
       "uncertain_cues": 0,
-      "approved_moves": 4
+      "approved_moves": 4,
+      "completed_moves": 3,
+      "cancelled_moves": 1
     }
   ]
 }
 ```
 
+Version 2 added `completed_moves` and `cancelled_moves`; version 1 documents are rejected
+with `400` rather than upgraded by guesswork.
+
 Validation is deliberately strict: unknown session fields, missing fields, non-integer or
-negative counters, an unknown `mode`, `ended_at < started_at` and an unsupported `schema` or
-`version` are all rejected with `400`. Unknown **top-level** document keys are ignored so the
-app can add metadata without breaking older services; changing a session field requires a
-`version` bump on both sides.
+negative counters, `completed_moves + cancelled_moves > approved_moves`, an unknown `mode`,
+`ended_at < started_at` and an unsupported `schema` or `version` are all rejected with `400`.
+Unknown **top-level** document keys are ignored so the app can add metadata without breaking
+older services; changing a session field requires a `version` bump on both sides.
 
 Counts are engineering logs, not medical results.
 

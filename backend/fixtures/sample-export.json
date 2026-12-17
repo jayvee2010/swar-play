@@ -1,1 +1,1 @@
-{"schema":"swarplay.session-history","version":1,"exported_at":1765000000000,"sessions":[{"id":"s1","mode":"REHABILITATION","started_at":1000,"ended_at":4000,"prompts_used":3,"confirmed_cues":2,"skipped_cues":1,"uncertain_cues":0,"approved_moves":4}]}
+{"schema":"swarplay.session-history","version":2,"exported_at":1765000000000,"sessions":[{"id":"s1","mode":"REHABILITATION","started_at":1000,"ended_at":4000,"prompts_used":3,"confirmed_cues":2,"skipped_cues":1,"uncertain_cues":0,"approved_moves":4,"completed_moves":3,"cancelled_moves":1}]}

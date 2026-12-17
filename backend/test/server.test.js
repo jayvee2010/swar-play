@@ -105,6 +105,8 @@ test('GET /summary aggregates every stored session', async () => {
     skipped_cues: 2,
     uncertain_cues: 0,
     approved_moves: 11,
+    completed_moves: 6,
+    cancelled_moves: 2,
     total_duration_ms: 5500,
     by_mode: {
       ACCESSIBILITY: {
@@ -114,6 +116,8 @@ test('GET /summary aggregates every stored session', async () => {
         skipped_cues: 1,
         uncertain_cues: 0,
         approved_moves: 7,
+        completed_moves: 3,
+        cancelled_moves: 1,
         total_duration_ms: 2500
       },
       REHABILITATION: {
@@ -123,6 +127,8 @@ test('GET /summary aggregates every stored session', async () => {
         skipped_cues: 1,
         uncertain_cues: 0,
         approved_moves: 4,
+        completed_moves: 3,
+        cancelled_moves: 1,
         total_duration_ms: 3000
       }
     }
@@ -183,8 +189,10 @@ test('POST rejects payloads that break the schema', async () => {
   const cases = [
     { ...fixture, sessions: [{ ...fixture.sessions[0], package: 'com.example' }] },
     { ...fixture, version: 99 },
+    { ...fixture, version: 1 },
     { ...fixture, schema: 'someone.else' },
     { ...fixture, sessions: [{ ...fixture.sessions[0], approved_moves: -3 }] },
+    { ...fixture, sessions: [{ ...fixture.sessions[0], completed_moves: 4, cancelled_moves: 1 }] },
     { not: 'a session' }
   ];
   for (const payload of cases) {
@@ -194,7 +202,7 @@ test('POST rejects payloads that break the schema', async () => {
       body: JSON.stringify(payload)
     });
     assert.equal(response.status, 400, JSON.stringify(payload));
-    assert.match((await response.json()).error, /schema|version|field|mode|negative|payload/);
+    assert.match((await response.json()).error, /schema|version|field|mode|negative|exceed|payload/);
   }
   assert.equal((await (await fetch(`${baseUrl}/api/v1/sessions`)).json()).total, 0);
 });

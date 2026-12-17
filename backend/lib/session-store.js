@@ -15,7 +15,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const SCHEMA = 'swarplay.session-history';
-const VERSION = 1;
+const VERSION = 2;
 const MODES = new Set(['ACCESSIBILITY', 'REHABILITATION']);
 const SESSION_FIELDS = [
   'id',
@@ -26,7 +26,9 @@ const SESSION_FIELDS = [
   'confirmed_cues',
   'skipped_cues',
   'uncertain_cues',
-  'approved_moves'
+  'approved_moves',
+  'completed_moves',
+  'cancelled_moves'
 ];
 const NON_NEGATIVE_INTEGERS = [
   'started_at',
@@ -35,7 +37,9 @@ const NON_NEGATIVE_INTEGERS = [
   'confirmed_cues',
   'skipped_cues',
   'uncertain_cues',
-  'approved_moves'
+  'approved_moves',
+  'completed_moves',
+  'cancelled_moves'
 ];
 
 class ValidationError extends Error {
@@ -89,6 +93,9 @@ function validateSession(value, where = 'session') {
   if (value.ended_at < value.started_at) {
     throw new ValidationError(`${where}: 'ended_at' must not precede 'started_at'`);
   }
+  if (value.completed_moves + value.cancelled_moves > value.approved_moves) {
+    throw new ValidationError(`${where}: 'completed_moves' plus 'cancelled_moves' must not exceed 'approved_moves'`);
+  }
   return value;
 }
 
@@ -130,6 +137,8 @@ function emptyTotals() {
     skipped_cues: 0,
     uncertain_cues: 0,
     approved_moves: 0,
+    completed_moves: 0,
+    cancelled_moves: 0,
     total_duration_ms: 0
   };
 }
@@ -141,6 +150,8 @@ function addToTotals(totals, session) {
   totals.skipped_cues += session.skipped_cues;
   totals.uncertain_cues += session.uncertain_cues;
   totals.approved_moves += session.approved_moves;
+  totals.completed_moves += session.completed_moves;
+  totals.cancelled_moves += session.cancelled_moves;
   totals.total_duration_ms += session.ended_at - session.started_at;
 }
 

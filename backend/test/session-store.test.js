@@ -38,7 +38,7 @@ function rejects(block, pattern) {
 
 test('the app fixture satisfies the shared schema', () => {
   assert.equal(fixture.schema, 'swarplay.session-history');
-  assert.equal(fixture.version, 1);
+  assert.equal(fixture.version, 2);
   assert.deepEqual(parsePayload(fixture), fixture.sessions);
 });
 
@@ -52,6 +52,12 @@ test('validateSession rejects unknown, missing and mistyped fields', () => {
   rejects(() => validateSession({ ...validSession, mode: 'THERAPY' }), /unknown mode 'THERAPY'/);
   rejects(() => validateSession({ ...validSession, prompts_used: 1.5 }), /'prompts_used' must be an integer/);
   rejects(() => validateSession({ ...validSession, approved_moves: -1 }), /'approved_moves' must not be negative/);
+  rejects(() => validateSession({ ...validSession, completed_moves: -1 }), /'completed_moves' must not be negative/);
+  rejects(() => validateSession({ ...validSession, cancelled_moves: 1.5 }), /'cancelled_moves' must be an integer/);
+  rejects(
+    () => validateSession({ ...validSession, completed_moves: 4, cancelled_moves: 1 }),
+    /'completed_moves' plus 'cancelled_moves' must not exceed 'approved_moves'/
+  );
   rejects(() => validateSession({ ...validSession, ended_at: 999 }), /'ended_at' must not precede 'started_at'/);
   rejects(() => validateSession(null), /must be a JSON object/);
 });
@@ -64,7 +70,8 @@ test('parsePayload accepts a document, an array or a single session', () => {
 
 test('parsePayload rejects unsupported schema, version and shapes', () => {
   rejects(() => parsePayload({ ...fixture, schema: 'other.schema' }), /unsupported schema/);
-  rejects(() => parsePayload({ ...fixture, version: 2 }), /unsupported version 2/);
+  rejects(() => parsePayload({ ...fixture, version: 1 }), /unsupported version 1/);
+  rejects(() => parsePayload({ ...fixture, version: 3 }), /unsupported version 3/);
   rejects(() => parsePayload({ sessions: [] }), /missing 'schema'/);
   rejects(() => parsePayload({ ...fixture, sessions: 'nope' }), /'sessions' must be an array/);
   rejects(() => parsePayload({ hello: 'world' }), /payload must be/);
@@ -111,6 +118,8 @@ test('totals aggregate every stored session and break them down by mode', () => 
     skipped_cues: 2,
     uncertain_cues: 0,
     approved_moves: 13,
+    completed_moves: 6,
+    cancelled_moves: 2,
     total_duration_ms: 3015
   };
   const accessibility = {
@@ -120,6 +129,8 @@ test('totals aggregate every stored session and break them down by mode', () => 
     skipped_cues: 0,
     uncertain_cues: 0,
     approved_moves: 5,
+    completed_moves: 3,
+    cancelled_moves: 1,
     total_duration_ms: 3000
   };
   assert.deepEqual(totals, {
@@ -129,6 +140,8 @@ test('totals aggregate every stored session and break them down by mode', () => 
     skipped_cues: 2,
     uncertain_cues: 0,
     approved_moves: 18,
+    completed_moves: 9,
+    cancelled_moves: 3,
     total_duration_ms: 6015,
     by_mode: { ACCESSIBILITY: accessibility, REHABILITATION: rehabilitation }
   });
@@ -180,6 +193,8 @@ test('clear removes every session', () => {
       skipped_cues: 0,
       uncertain_cues: 0,
       approved_moves: 0,
+      completed_moves: 0,
+      cancelled_moves: 0,
       total_duration_ms: 0
     };
     assert.deepEqual(store.totals(), { ...zeros, by_mode: { ACCESSIBILITY: zeros, REHABILITATION: zeros } });

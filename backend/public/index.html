@@ -14,12 +14,13 @@
   input { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; border-radius: 6px; padding: 8px 10px; font-size: .88rem; min-width: 280px; }
   button { background: #d9f970; color: #0f172a; border: 0; border-radius: 6px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
   button.secondary { background: #334155; color: #e2e8f0; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 18px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 10px; margin-bottom: 18px; }
   .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 12px 14px; }
   .card .k { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: #94a3b8; }
   .card .v { font-size: 1.45rem; font-weight: 700; margin-top: 4px; }
+  .table-wrap { overflow-x: auto; border-radius: 10px; }
   table { width: 100%; border-collapse: collapse; font-size: .84rem; background: #1e293b; border-radius: 10px; overflow: hidden; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #334155; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #334155; white-space: nowrap; }
   th { color: #94a3b8; font-weight: 600; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; }
   tr:last-child td { border-bottom: 0; }
   .muted { color: #94a3b8; }
@@ -40,15 +41,19 @@
   <div id="error" class="err" role="alert"></div>
   <section class="cards" id="cards"></section>
   <h2>By mode</h2>
+  <div class="table-wrap">
   <table id="modes">
-    <thead><tr><th>Mode</th><th>Sessions</th><th>Prompts</th><th>Confirmed</th><th>Skipped</th><th>Uncertain</th><th>Moves</th><th>Play time</th></tr></thead>
+    <thead><tr><th>Mode</th><th>Sessions</th><th>Prompts</th><th>Confirmed</th><th>Skipped</th><th>Uncertain</th><th>Approved</th><th>Sent</th><th>Failed</th><th>Play time</th></tr></thead>
     <tbody></tbody>
   </table>
+  </div>
   <h2>Recent sessions</h2>
+  <div class="table-wrap">
   <table id="recent">
-    <thead><tr><th>Ended</th><th>Mode</th><th>Duration</th><th>Prompts</th><th>Confirmed</th><th>Skipped</th><th>Uncertain</th><th>Moves</th></tr></thead>
+    <thead><tr><th>Ended</th><th>Mode</th><th>Duration</th><th>Prompts</th><th>Confirmed</th><th>Skipped</th><th>Uncertain</th><th>Approved</th><th>Sent</th><th>Failed</th></tr></thead>
     <tbody></tbody>
   </table>
+  </div>
   <footer id="foot"></footer>
 </main>
 <script>
@@ -110,7 +115,9 @@
         card('Confirmed', summary.confirmed_cues),
         card('Skipped', summary.skipped_cues),
         card('Uncertain', summary.uncertain_cues),
-        card('Moves', summary.approved_moves),
+        card('Approved moves', summary.approved_moves),
+        card('Sent', summary.completed_moves),
+        card('Failed', summary.cancelled_moves),
         card('Play time', fmtDuration(summary.total_duration_ms))
       );
 
@@ -120,7 +127,8 @@
         var t = summary.by_mode[mode];
         var row = document.createElement('tr');
         cell(row, mode);
-        [t.sessions, t.prompts_used, t.confirmed_cues, t.skipped_cues, t.uncertain_cues, t.approved_moves]
+        [t.sessions, t.prompts_used, t.confirmed_cues, t.skipped_cues, t.uncertain_cues,
+          t.approved_moves, t.completed_moves, t.cancelled_moves]
           .forEach(function (n) { cell(row, n); });
         cell(row, fmtDuration(t.total_duration_ms));
         modeBody.appendChild(row);
@@ -133,14 +141,15 @@
         cell(row, fmtTime(s.ended_at));
         cell(row, s.mode);
         cell(row, fmtDuration(s.ended_at - s.started_at));
-        [s.prompts_used, s.confirmed_cues, s.skipped_cues, s.uncertain_cues, s.approved_moves]
+        [s.prompts_used, s.confirmed_cues, s.skipped_cues, s.uncertain_cues,
+          s.approved_moves, s.completed_moves, s.cancelled_moves]
           .forEach(function (n) { cell(row, n); });
         recentBody.appendChild(row);
       });
       if (listing.sessions.length === 0) {
         var empty = document.createElement('tr');
         var td = document.createElement('td');
-        td.colSpan = 8;
+        td.colSpan = 10;
         td.className = 'muted';
         td.textContent = 'No sessions stored yet. Export from the app and POST the document to /api/v1/sessions.';
         empty.appendChild(td);
