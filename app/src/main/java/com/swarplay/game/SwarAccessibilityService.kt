@@ -160,6 +160,14 @@ class SwarAccessibilityService : AccessibilityService() {
         actionLabel?.text = "Selected: ${session.pendingAction ?: "none"}  |  prompts: ${session.promptsUsed}"
     }
 
+    /** Live tone control for Accessibility Mode only; never validates a therapy exercise. */
+    fun confirmFromVocalCue(): Boolean {
+        if (session.mode != PlayMode.ACCESSIBILITY ||
+            !gameIsReady() || session.pendingAction == null) return false
+        dispatchApproved(session.accessibleMove())
+        return true
+    }
+
     private fun gameIsReady(): Boolean =
         allowedProfile?.packageName == foregroundPackage &&
             !gestureInFlight && session.state != SessionController.State.STOPPED &&
