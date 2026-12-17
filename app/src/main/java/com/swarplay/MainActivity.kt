@@ -141,6 +141,21 @@ class MainActivity : ComponentActivity() {
             }) { Text("STOP all controls") }
             Text(message)
             HorizontalDivider()
+            Text("Local session summary", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = {
+                val prefs = getSharedPreferences("swarplay_local_summary", MODE_PRIVATE)
+                if (!prefs.contains("ended_at")) {
+                    message = "No completed practice session yet."
+                } else {
+                    message = "Last session (${prefs.getString("mode", "UNKNOWN")}): " +
+                        "${prefs.getInt("prompts", 0)} prompts; " +
+                        "${prefs.getInt("confirmed", 0)} confirmed cues; " +
+                        "${prefs.getInt("skipped", 0)} skips; " +
+                        "${prefs.getInt("uncertain", 0)} uncertain detections; " +
+                        "${prefs.getInt("attempted_moves", 0)} attempted game moves. " +
+                        "These are engineering logs, not medical results."
+                }
+            }) { Text("Show last session summary") }
             Text("MVP status", style = MaterialTheme.typography.titleMedium)
             Text("Working foundation: manual overlay → session policy → Android gestures.")
             Text("Experimental sensors work only with the built-in demo game. Cognitive recall is interactive. Hand exercise recognition, personalised vocal-word recognition, mapping activation and clinical tracking remain in development.")
