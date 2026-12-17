@@ -35,6 +35,13 @@ invariant that raw camera and microphone recordings are never persisted.
 - `data/SessionSummaryStore` — persists the history as one JSON document in SharedPreferences,
   so no database dependency is introduced. A corrupt document degrades to an empty history
   rather than crashing the app.
+- `core/RehabPlanJson` + `data/RehabPlanStore` — remembers the rehabilitation plan (exercise,
+  prompt limit, rest every N prompts, rest seconds) on the device; the home screen restores it
+  on launch and saves it whenever a practice session starts. Every value is range-checked on
+  read (`prompt_limit` 1–100, `rest_every` 0–100, `rest_seconds` 0–600) and unknown, missing
+  or mistyped fields are rejected, so a corrupt or hand-edited document falls back to the
+  defaults instead of crashing or scheduling hours-long rests. Only practice settings are
+  stored — no personal data.
 - The home screen renders totals and can share the document via `ACTION_SEND`.
 - `backend/` — a dependency-free Node.js service that validates the same schema, stores
   sessions de-duplicated by id, and serves aggregates over HTTP, with optional bearer-token
@@ -74,4 +81,4 @@ The control panel is **not** powered by camera or microphone recognition. The 'M
 2. Add consent-driven camera foreground service and MediaPipe Hand/Face Landmarker.
 3. Capture individually calibrated resting/target samples; require stable movement and return-to-rest.
 4. Add microphone processing and offline personalised acoustic cue matching.
-5. Add local rehab plan persistence and device performance testing; session export and bounded on-device history now exist (`SessionHistory`, `SessionSummaryJson`), along with the `backend/` service.
+5. Add device performance testing and multiple compatible-game profiles; session export, bounded on-device history, the `backend/` service and local rehab plan persistence now exist (`SessionHistory`, `SessionSummaryJson`, `RehabPlanJson`, `RehabPlanStore`).

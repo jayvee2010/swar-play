@@ -18,6 +18,7 @@
 - Explainable capability-to-action mapping recommendation **using illustrative scores only**.
 - Privacy-minimal on-device **session history** (bounded, aggregate counts only) with JSON export, plus a zero-dependency **backend service** that accepts the same document and serves aggregates, opt-in device upload, bearer-token auth, filters and a browser dashboard.
 - Dispatched swipes are reconciled with Android's gesture callback: the overlay and session totals track moves approved, **sent** (completed) and **failed** (cancelled).
+- Rehabilitation settings (exercise, prompt limit, rest cadence) are remembered on the device as a small validated JSON document.
 - Pure Kotlin unit tests and a proposed CI build/test workflow.
 
 **Not yet implemented:** hand/eyebrow tracking, camera-based personal calibration, offline speech word recognition, cognitive recall, real assessed capability mapping, therapist storage, cross-app camera/microphone foreground services, and physical-device validation. The in-game **Move / confirm** button represents manual confirmation, not successful AI inference.
