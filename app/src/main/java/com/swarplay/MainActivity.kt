@@ -1,6 +1,7 @@
 package com.swarplay
 
 import android.content.Intent
+import com.swarplay.demo.DemoGameActivity
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -71,7 +72,23 @@ class MainActivity : ComponentActivity() {
             }
             Text(if (approved) "Sample mapping approved; sensors are NOT connected." else "No sample mapping approved.")
             HorizontalDivider()
-            Text("3 · Start an external game", style = MaterialTheme.typography.titleMedium)
+            Text("3 · Test controls on a visible game", style = MaterialTheme.typography.titleMedium)
+            Text("Start the built-in test board to verify the overlay sends swipes. No other game needed.")
+            Button(onClick = {
+                val bridge = SwarAccessibilityService.active
+                if (bridge == null) {
+                    message = "Enable SwarPlay in Android Accessibility settings first."
+                } else {
+                    val limit = maxPrompts.toIntOrNull() ?: 8
+                    val plan = if (mode == PlayMode.REHABILITATION)
+                        RehabPlan(Cue.HAND_OPEN, limit.coerceIn(1,100), 4, 10) else null
+                    bridge.begin(GameProfile(applicationContext.packageName, "SwarPlay test board"), mode, plan)
+                    startActivity(Intent(this@MainActivity, DemoGameActivity::class.java))
+                    message = "Test board launched. Use overlay arrows then Move/confirm."
+                }
+            }) { Text("PLAY BUILT-IN TEST GAME") }
+            HorizontalDivider()
+            Text("4 · External game (experimental)", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 value = packageName, onValueChange = { packageName = it.trim() },
                 label = { Text("Installed game's exact package ID") },
@@ -118,7 +135,7 @@ class MainActivity : ComponentActivity() {
             Text("MVP status", style = MaterialTheme.typography.titleMedium)
             Text("Working foundation: manual overlay → session policy → Android gestures.")
             Text("Not built yet: camera/voice AI, calibration, automatic mapping activation, persistence or clinical tracking.")
-            Text("Privacy: this version does not access camera or microphone.")
+            Text("Privacy: microphone only runs after permission and Enable sound in the test board. Raw audio is not saved.")
         }
     }
 }
