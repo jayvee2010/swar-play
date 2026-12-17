@@ -3,6 +3,7 @@ package com.swarplay.game
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.View
@@ -28,6 +29,7 @@ class SwarAccessibilityService : AccessibilityService() {
     private var allowedProfile: GameProfile? = null
     private var foregroundPackage: String? = null
     private var gestureInFlight = false
+    private var demoBoardRegion: Rect? = null
     private var wm: WindowManager? = null
     private var overlay: View? = null
     private var status: TextView? = null
@@ -41,6 +43,7 @@ class SwarAccessibilityService : AccessibilityService() {
     fun begin(profile: GameProfile, mode: PlayMode, plan: RehabPlan?) {
         stopControls()
         allowedProfile = profile
+        demoBoardRegion = null
         session.start(mode, plan)
         showOverlay()
         refreshOverlay("Select a move. The game must be foreground.")
@@ -63,6 +66,7 @@ class SwarAccessibilityService : AccessibilityService() {
     fun stopControls() {
         session.stop()
         allowedProfile = null
+        demoBoardRegion = null
         foregroundPackage = null
         removeOverlay()
     }
@@ -160,12 +164,26 @@ class SwarAccessibilityService : AccessibilityService() {
         actionLabel?.text = "Selected: ${session.pendingAction ?: "none"}  |  prompts: ${session.promptsUsed}"
     }
 
+    /** Board bounds are supplied by its actual Android view layout. */
+    fun setDemoBoardRegion(rect: Rect) {
+        if (allowedProfile?.packageName == packageName && rect.width() > 100 && rect.height() > 100) {
+            demoBoardRegion = Rect(rect)
+        }
+    }
+
+    /** An incorrect recall answer cannot generate a swipe. */
+    fun confirmRecall(answer: GameAction): Boolean {
+        if (!gameIsReady() || session.activeExercise != Cue.RECALL ||
+            session.state != SessionController.State.AWAITING_CUE ||
+            session.pendingAction != answer) return false
+        return dispatchApproved(session.confirm(RecognitionStatus.DETECTED))
+    }
+
     /** Live tone control for Accessibility Mode only; never validates a therapy exercise. */
     fun confirmFromVocalCue(): Boolean {
         if (session.mode != PlayMode.ACCESSIBILITY ||
             !gameIsReady() || session.pendingAction == null) return false
-        dispatchApproved(session.accessibleMove())
-        return true
+        return dispatchApproved(session.accessibleMove())
     }
 
     /**
@@ -176,8 +194,7 @@ class SwarAccessibilityService : AccessibilityService() {
         if (session.mode != PlayMode.ACCESSIBILITY ||
             allowedProfile?.packageName != packageName || !gameIsReady()) return false
         if (!session.choose(action)) return false
-        dispatchApproved(session.accessibleMove())
-        return true
+        return dispatchApproved(session.accessibleMove())
     }
 
     private fun gameIsReady(): Boolean =
@@ -189,7 +206,7 @@ class SwarAccessibilityService : AccessibilityService() {
      * Returns false unless the approved package is actually foreground.
      * The overlay's button press alone is never sufficient authority.
      */
-    private fun dispatchApproved(action: GameAction?) {
+    private fun dispatchApproved(action: GameAction?): Boolean {
         val profile = allowedProfile
         if (action == null || profile == null ||
             action !in profile.supportedActions || gestureInFlight ||
@@ -198,11 +215,14 @@ class SwarAccessibilityService : AccessibilityService() {
             session.state == SessionController.State.PAUSED
         ) {
             refreshOverlay("Move rejected: check game and session.")
-            return
+            return false
         }
         val dm = resources.displayMetrics
-        val width = dm.widthPixels.toFloat()
-        val height = dm.heightPixels.toFloat()
+        val region = if (profile.packageName == packageName) demoBoardRegion else null
+        val originX = region?.left?.toFloat() ?: 0f
+        val originY = region?.top?.toFloat() ?: 0f
+        val width = region?.width()?.toFloat() ?: dm.widthPixels.toFloat()
+        val height = region?.height()?.toFloat() ?: dm.heightPixels.toFloat()
         val points = when (action) {
             GameAction.LEFT -> floatArrayOf(.72f, .55f, .28f, .55f)
             GameAction.RIGHT -> floatArrayOf(.28f, .55f, .72f, .55f)
@@ -210,8 +230,8 @@ class SwarAccessibilityService : AccessibilityService() {
             GameAction.DOWN -> floatArrayOf(.50f, .36f, .50f, .68f)
         }
         val path = Path().apply {
-            moveTo(points[0] * width, points[1] * height)
-            lineTo(points[2] * width, points[3] * height)
+            moveTo(originX + points[0] * width, originY + points[1] * height)
+            lineTo(originX + points[2] * width, originY + points[3] * height)
         }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0L, 220L))
@@ -230,6 +250,7 @@ class SwarAccessibilityService : AccessibilityService() {
         }, null)
         if (!submitted) gestureInFlight = false
         refreshOverlay(if (submitted) "Swipe submitted." else "Android rejected gesture.")
+        return submitted
     }
 
     private fun removeOverlay() {
