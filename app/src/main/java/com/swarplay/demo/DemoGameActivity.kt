@@ -201,6 +201,12 @@ class DemoGameActivity : ComponentActivity() {
             }
         }
         setContentView(scroll)
+        SwarAccessibilityService.active?.setDemoStopListener {
+            stopCamera()
+            stopVoice()
+            cameraStatus.text = "Camera stopped."
+            sensorStatus.text = "Microphone stopped."
+        }
     }
 
     private fun startVoice() {
@@ -268,6 +274,7 @@ class DemoGameActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        SwarAccessibilityService.active?.setDemoStopListener(null)
         stopCamera()
         stopVoice()
         super.onDestroy()
