@@ -43,6 +43,18 @@ class SessionSummaryJsonTest {
         assertEquals(listOf(tricky), restored)
     }
 
+    @Test fun rejectsIntegerCountersThatWouldOverflow() {
+        // 2^32 + 1 would silently truncate to 1 if cast straight to Int.
+        assertRejected(expectedDocument.replace("\"prompts_used\":3", "\"prompts_used\":4294967297"))
+        assertRejected(expectedDocument.replace("\"approved_moves\":4", "\"approved_moves\":2147483648"))
+    }
+
+    @Test fun acceptsCountersAtTheIntLimit() {
+        val maxed = sample.copy(approvedMoves = Int.MAX_VALUE)
+        val restored = SessionSummaryJson.read(SessionSummaryJson.write(listOf(maxed), 1L))
+        assertEquals(listOf(maxed), restored)
+    }
+
     @Test fun ignoresUnknownTopLevelKeysForForwardCompatibility() {
         val document = expectedDocument
             .replace("\"version\":1,", "\"version\":1,\"future_field\":{\"a\":1},")

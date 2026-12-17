@@ -79,11 +79,11 @@ object SessionSummaryJson {
                 mode = mode,
                 startedAtMillis = fields.long("started_at"),
                 endedAtMillis = fields.long("ended_at"),
-                promptsUsed = fields.long("prompts_used").toInt(),
-                confirmedPracticeCues = fields.long("confirmed_cues").toInt(),
-                skippedPracticeCues = fields.long("skipped_cues").toInt(),
-                uncertainPracticeCues = fields.long("uncertain_cues").toInt(),
-                approvedMoves = fields.long("approved_moves").toInt()
+                promptsUsed = fields.int("prompts_used"),
+                confirmedPracticeCues = fields.int("confirmed_cues"),
+                skippedPracticeCues = fields.int("skipped_cues"),
+                uncertainPracticeCues = fields.int("uncertain_cues"),
+                approvedMoves = fields.int("approved_moves")
             )
         } catch (e: IllegalArgumentException) {
             fail(e.message ?: "invalid session entry")
@@ -98,6 +98,13 @@ object SessionSummaryJson {
         is Double -> if (raw % 1.0 == 0.0 && raw in Long.MIN_VALUE.toDouble()..Long.MAX_VALUE.toDouble())
             raw.toLong() else fail("'$key' must be an integer")
         else -> fail("'$key' must be an integer")
+    }
+
+    /** Reads an integer counter, rejecting values that would silently overflow an [Int]. */
+    private fun Map<*, *>.int(key: String): Int {
+        val value = long(key)
+        if (value !in Int.MIN_VALUE..Int.MAX_VALUE) fail("'$key' is out of range")
+        return value.toInt()
     }
 
     private fun fail(message: String): Nothing =
