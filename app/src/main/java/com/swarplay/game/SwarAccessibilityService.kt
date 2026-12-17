@@ -104,11 +104,16 @@ class SwarAccessibilityService : AccessibilityService() {
         panel.addView(directions)
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         controls.addView(controlButton("Move / confirm") {
-            if (gameIsReady()) {
+            if (!gameIsReady()) {
+                refreshOverlay("Game not foreground; prompt preserved.")
+            } else if (session.state == SessionController.State.AWAITING_CUE &&
+                session.activeExercise == Cue.RECALL) {
+                refreshOverlay("Complete the on-screen memory task or skip practice.")
+            } else {
                 val action = if (session.state == SessionController.State.AWAITING_CUE)
                     session.confirm(RecognitionStatus.DETECTED) else session.accessibleMove()
                 dispatchApproved(action)
-            } else refreshOverlay("Game not foreground; prompt preserved.")
+            }
         })
         controls.addView(controlButton("Skip") {
             if (gameIsReady()) dispatchApproved(session.skipAndMove())
@@ -155,7 +160,9 @@ class SwarAccessibilityService : AccessibilityService() {
         }
         status?.text = when (session.state) {
             SessionController.State.RESTING -> "Rest: ${timeRemaining ?: 0}s remaining"
-            SessionController.State.AWAITING_CUE -> "Practice cue pending (manual simulation)"
+            SessionController.State.AWAITING_CUE ->
+                if (session.activeExercise == Cue.RECALL) "Recall: use the memory task in game."
+                else "Practice cue pending (manual simulation)"
             SessionController.State.FREE_PLAY -> "Free play — no exercises required"
             SessionController.State.PAUSED -> "Paused — no moves sent"
             SessionController.State.STOPPED -> "Stopped"
