@@ -15,6 +15,32 @@
 
 A Jetpack Compose Android entry screen, a user-enabled AccessibilityService, a floating in-game manual control panel, Android gesture dispatch, a mode-aware session controller and scoring-based sample mapping recommendations. Unit tests target session/mapping logic.
 
+## Session history, export and backend
+
+Stopping a session appends a `SessionSummary` to a bounded on-device history (50 sessions,
+oldest dropped). The record holds aggregate counts and timings only — no package name, no
+per-prompt event log, no capability scores and no raw sensor data, which keeps the existing
+invariant that raw camera and microphone recordings are never persisted.
+
+- `core/SessionSummary`, `core/SessionHistory` — pure Kotlin, clock-injectable, unit tested.
+- `core/SessionSummaryJson` — versioned document codec (`schema: swarplay.session-history`,
+  `version: 1`). Unknown top-level keys are ignored for forward compatibility; unknown session
+  fields are rejected so a mismatched client fails loudly.
+- `data/SessionSummaryStore` — persists the history as one JSON document in SharedPreferences,
+  so no database dependency is introduced. A corrupt document degrades to an empty history
+  rather than crashing the app.
+- The home screen renders totals and can share the document via `ACTION_SEND`.
+- `backend/` — a dependency-free Node.js service that validates the same schema, stores
+  sessions de-duplicated by id, and serves aggregates over HTTP. It is a local prototype with
+  no authentication and no TLS.
+
+The contract is pinned on both sides: `SessionSummaryJsonTest` asserts the exact document and
+`backend/fixtures/sample-export.json` is that same document.
+
+**Not included:** direct device-to-backend upload. The app still has no `INTERNET` permission;
+leaving the network off the phone keeps the privacy surface small, and export is an explicit,
+user-initiated action.
+
 The control panel is **not** powered by camera or microphone recognition. The 'Move / confirm' button simulates exercise success for UX prototyping. Sample mapping recommendation scores are not assessed from real people, and the approved mapping is not yet used as a real control binding.
 
 ## Integration risks / known limitations
@@ -35,4 +61,4 @@ The control panel is **not** powered by camera or microphone recognition. The 'M
 2. Add consent-driven camera foreground service and MediaPipe Hand/Face Landmarker.
 3. Capture individually calibrated resting/target samples; require stable movement and return-to-rest.
 4. Add microphone processing and offline personalised acoustic cue matching.
-5. Add cognitive recall prompts, local plan persistence, device performance testing and session exports.
+5. Add local rehab plan persistence and device performance testing; session export and bounded on-device history now exist (`SessionHistory`, `SessionSummaryJson`), along with the `backend/` service.

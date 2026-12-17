@@ -33,11 +33,19 @@ This milestone adds **a built-in 2048-style test board**, a live on-device micro
 14. The test board should receive **one move per completed head turn**. If no action occurs, check the status text and confirm only one face is visible. Extreme lighting, occlusion and certain devices may reduce reliability.
 15. Tap **STOP camera** or navigate away; camera capture must stop. This camera input is *not* available while another game's activity is foreground.
 
-## Cognitive recall practice (new)\n\n16. Back in SwarPlay, choose **Practise Through Play** and **Memory / recall**. Set a practice prompt limit and open the built-in test game.\n17. Select a direction using the floating overlay. Press **Start selected-direction recall** on the game screen. The direction appears briefly and is then hidden.\n18. After the recall delay, tap the matching direction on the game's four answer buttons. A correct response requests one game move; an incorrect answer does not. You may always use **Skip** to continue playing.\n19. The floating panel's generic **Move / confirm** button cannot bypass a memory prompt. After the prescribed limit, the game returns to accessible free play.\n20. End the session, return to the SwarPlay home screen, and tap **Show last session summary** to see aggregate, on-device event counts. These are not clinical scores.\n\n## Rehabilitation policy checks
+## Cognitive recall practice (new)\n\n16. Back in SwarPlay, choose **Practise Through Play** and **Memory / recall**. Set a practice prompt limit and open the built-in test game.\n17. Select a direction using the floating overlay. Press **Start selected-direction recall** on the game screen. The direction appears briefly and is then hidden.\n18. After the recall delay, tap the matching direction on the game's four answer buttons. A correct response requests one game move; an incorrect answer does not. You may always use **Skip** to continue playing.\n19. The floating panel's generic **Move / confirm** button cannot bypass a memory prompt. After the prescribed limit, the game returns to accessible free play.\n20. End the session, return to the SwarPlay home screen, and tap **Show session history** to see aggregate, on-device event counts across every stored session. These are not clinical scores. Tap **Export JSON** and confirm a share sheet appears carrying a document of counts only (no package name, no audio, no video).\n\n## Rehabilitation policy checks
 
 21. Select **Practise Through Play** and **Hand opening (manual)**, choose a prompt limit, and start the built-in test game.
 22. Choose a direction; **Move / confirm** is a **manual simulation** of a completed hand-opening cue, NOT a validated exercise. Verify prompts, rest, skip and free-play transition.
 23. Camera head turns and vocal tone events must **not** count as prescribed hand-opening rehabilitation cues in this milestone.
+
+## Session backend (new)
+
+24. On a machine with Node 18+, run `npm test` in `backend/`; all schema, HTTP and persistence tests must pass with no packages to install.
+25. Run `npm start`, then `curl -s http://127.0.0.1:8787/health` must return `{"status":"ok","sessions":0}`.
+26. On the phone, finish a session, tap **Export JSON**, and `POST` the shared document to `/api/v1/sessions`. It must answer `{"added":1,...}`; posting the same document again must report `duplicates` and must not create a second record.
+27. `GET /api/v1/sessions/summary` must match the counts shown by **Show session history** on the phone.
+28. `POST` a document with an extra session field, a negative counter or an unsupported `version`; each must answer `400` and leave the stored total unchanged. `DELETE /api/v1/sessions` must clear everything.
 
 ## Known technical limitations
 

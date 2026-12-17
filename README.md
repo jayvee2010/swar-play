@@ -16,6 +16,7 @@
 - Direction selection, one-off touch gesture dispatch and **STOP** control, restricted to a user-configured, foreground Android package.
 - Mode-aware session controller: prescribed prompt counting, uncertain-result rejection, skip, pause, timed rest and automatic free play after the limit.
 - Explainable capability-to-action mapping recommendation **using illustrative scores only**.
+- Privacy-minimal on-device **session history** (bounded, aggregate counts only) with JSON export, plus a zero-dependency **backend service** that accepts the same document and serves aggregates.
 - Pure Kotlin unit tests and a proposed CI build/test workflow.
 
 **Not yet implemented:** hand/eyebrow tracking, camera-based personal calibration, offline speech word recognition, cognitive recall, real assessed capability mapping, therapist storage, cross-app camera/microphone foreground services, and physical-device validation. The in-game **Move / confirm** button represents manual confirmation, not successful AI inference.
@@ -41,6 +42,28 @@ gradle :app:testDebugUnitTest
 
 The repository does not yet include a Gradle wrapper, APK or instrumented test report. Building requires a configured Gradle 8.9+ / Android SDK environment. CI is intended to validate the project, but its status must be checked in GitHub Actions.
 
+## Session history, export and backend
+
+Every completed session is stored on the device as an aggregate record — counts and timings
+only, never a package name, a per-prompt event log, or raw audio and video. The home screen
+offers **Show session history** (totals plus the latest session) and **Export JSON**, which
+shares the exact versioned document the backend accepts.
+
+```bash
+cd backend
+npm test        # schema, HTTP and persistence tests (Node 18+, zero dependencies)
+npm start       # http://127.0.0.1:8787
+```
+
+POST the exported document to `/api/v1/sessions`, then read `/api/v1/sessions/summary` for
+totals across every stored session. Uploads are idempotent by session id, and anything that
+breaks the schema is rejected with `400` without being stored. See
+[backend/README.md](backend/README.md) for the API reference and the shared schema.
+
+The backend is a local/trusted-network prototype: it binds to `127.0.0.1`, has no
+authentication and no TLS, and must not be exposed publicly as-is. The counts it returns are
+engineering logs, not medical results.
+
 ## Architecture
 
 ```text
@@ -60,6 +83,6 @@ See [Architecture & limitations](docs/ARCHITECTURE.md).
 2. Integrate user-controlled CameraX/MediaPipe hand and facial landmarks.
 3. Implement guided personal calibration and stable cue re-arm.
 4. Add local vocal-cue matching and cognitive recall exercises.
-5. Build a clinic-configurable plan, private session summary, offline performance tests, and multiple compatible-game profiles.
+5. Build a clinic-configurable plan, authenticated therapist storage, offline performance tests, and multiple compatible-game profiles.
 
 No clinical efficacy claims are made by this prototype.
