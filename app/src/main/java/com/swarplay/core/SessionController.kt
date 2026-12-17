@@ -21,6 +21,7 @@ class SessionController(private val clockMillis: () -> Long = System::currentTim
     var mode = PlayMode.ACCESSIBILITY
         private set
     private var plan: RehabPlan? = null
+    val activeExercise: Cue? get() = if (mode == PlayMode.REHABILITATION) plan?.exercise else null
     private var previousState = State.READY
 
     fun start(playMode: PlayMode, rehabPlan: RehabPlan? = null) {
