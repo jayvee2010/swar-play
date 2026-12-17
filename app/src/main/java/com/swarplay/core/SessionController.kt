@@ -24,6 +24,9 @@ class SessionController(private val clockMillis: () -> Long = System::currentTim
         private set
     var restUntilMillis: Long? = null
         private set
+    /** Wall-clock start of the current session; retained after stop so a summary can be saved. */
+    var startedAtMillis: Long? = null
+        private set
     var mode = PlayMode.ACCESSIBILITY
         private set
     private var plan: RehabPlan? = null
@@ -41,6 +44,7 @@ class SessionController(private val clockMillis: () -> Long = System::currentTim
         uncertainPracticeCues = 0
         pendingAction = null
         restUntilMillis = null
+        startedAtMillis = clockMillis()
         state = State.READY
     }
 

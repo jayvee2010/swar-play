@@ -4,6 +4,9 @@ import android.content.Intent
 import com.swarplay.demo.DemoGameActivity
 import android.os.Bundle
 import android.provider.Settings
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -14,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.swarplay.core.*
+import com.swarplay.data.SessionSummaryStore
 import com.swarplay.game.SwarAccessibilityService
 
 class MainActivity : ComponentActivity() {
@@ -32,6 +36,7 @@ class MainActivity : ComponentActivity() {
         var cues by remember { mutableStateOf(setOf(Cue.EYEBROW, Cue.HUM)) }
         var suggestions by remember { mutableStateOf(emptyList<Mapping>()) }
         var approved by remember { mutableStateOf(false) }
+        var historyText by remember { mutableStateOf("No completed sessions yet.") }
 
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -141,25 +146,57 @@ class MainActivity : ComponentActivity() {
             }) { Text("STOP all controls") }
             Text(message)
             HorizontalDivider()
-            Text("Local session summary", style = MaterialTheme.typography.titleMedium)
-            Button(onClick = {
-                val prefs = getSharedPreferences("swarplay_local_summary", MODE_PRIVATE)
-                if (!prefs.contains("ended_at")) {
-                    message = "No completed practice session yet."
-                } else {
-                    message = "Last session (${prefs.getString("mode", "UNKNOWN")}): " +
-                        "${prefs.getInt("prompts", 0)} prompts; " +
-                        "${prefs.getInt("confirmed", 0)} confirmed cues; " +
-                        "${prefs.getInt("skipped", 0)} skips; " +
-                        "${prefs.getInt("uncertain", 0)} uncertain detections; " +
-                        "${prefs.getInt("attempted_moves", 0)} attempted game moves. " +
-                        "These are engineering logs, not medical results."
-                }
-            }) { Text("Show last session summary") }
+            Text("Session history", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Up to ${SessionHistory.MAX_ENTRIES} sessions stay on this device as aggregate " +
+                    "counts only: no package names, no raw audio or video."
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    val history = SessionSummaryStore(this@MainActivity).history()
+                    historyText = if (history.isEmpty()) {
+                        "No completed sessions yet."
+                    } else {
+                        val totals = history.totals()
+                        val latest = history.latest()
+                        buildString {
+                            append("${totals.sessions} session(s) · ${totals.promptsUsed} prompts · ")
+                            append("${totals.confirmedPracticeCues} confirmed · ")
+                            append("${totals.skippedPracticeCues} skipped · ")
+                            append("${totals.uncertainPracticeCues} uncertain · ")
+                            append("${totals.approvedMoves} moves · ")
+                            append("${totals.totalDurationMillis / 1000}s total play time. ")
+                            if (latest != null) {
+                                append("Latest: ${latest.mode.name} ending ${formatTimestamp(latest.endedAtMillis)}. ")
+                            }
+                            append("These are engineering logs, not medical results.")
+                        }
+                    }
+                }) { Text("Show session history") }
+                OutlinedButton(onClick = {
+                    val history = SessionSummaryStore(this@MainActivity).history()
+                    if (history.isEmpty()) {
+                        historyText = "No completed sessions to export."
+                    } else {
+                        val payload = history.exportJson()
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_SUBJECT, "SwarPlay session history")
+                            putExtra(Intent.EXTRA_TEXT, payload)
+                        }
+                        startActivity(Intent.createChooser(send, "Export session history"))
+                        historyText = "Prepared ${history.size} session(s): aggregate counts only."
+                    }
+                }) { Text("Export JSON") }
+            }
+            Text(historyText)
             Text("MVP status", style = MaterialTheme.typography.titleMedium)
             Text("Working foundation: manual overlay → session policy → Android gestures.")
             Text("Experimental sensors work only with the built-in demo game. Cognitive recall is interactive. Hand exercise recognition, personalised vocal-word recognition, mapping activation and clinical tracking remain in development.")
             Text("Privacy: microphone only runs after permission and Enable sound in the test board. Raw audio is not saved.")
         }
     }
+
+    private fun formatTimestamp(millis: Long): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
 }

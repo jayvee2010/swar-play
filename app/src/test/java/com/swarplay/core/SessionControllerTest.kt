@@ -75,4 +75,19 @@ class SessionControllerTest {
         c.stop()
         assertEquals(2, c.promptsUsed)
     }
+
+    @Test fun startedAtIsStampedOnStartAndSurvivesStopForSummarySaving() {
+        var now = 4_000L
+        val c = SessionController { now }
+        assertNull(c.startedAtMillis)
+        c.start(PlayMode.ACCESSIBILITY)
+        assertEquals(4_000L, c.startedAtMillis)
+        now = 6_500L
+        c.choose(GameAction.LEFT)
+        c.accessibleMove()
+        c.stop()
+        assertEquals(4_000L, c.startedAtMillis)
+        c.start(PlayMode.ACCESSIBILITY)
+        assertEquals(6_500L, c.startedAtMillis)
+    }
 }

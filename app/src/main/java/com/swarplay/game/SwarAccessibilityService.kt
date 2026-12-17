@@ -13,6 +13,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.swarplay.core.*
+import com.swarplay.data.SessionSummaryStore
 
 /**
  * Explicitly user-enabled cross-app input bridge. No autonomous gameplay:
@@ -82,15 +83,8 @@ class SwarAccessibilityService : AccessibilityService() {
     private fun savePracticeSummary() {
         if (session.state == SessionController.State.STOPPED ||
             (session.promptsUsed == 0 && session.approvedMoves == 0)) return
-        getSharedPreferences("swarplay_local_summary", MODE_PRIVATE).edit()
-            .putString("mode", session.mode.name)
-            .putInt("prompts", session.promptsUsed)
-            .putInt("confirmed", session.confirmedPracticeCues)
-            .putInt("skipped", session.skippedPracticeCues)
-            .putInt("uncertain", session.uncertainPracticeCues)
-            .putInt("attempted_moves", session.approvedMoves)
-            .putLong("ended_at", System.currentTimeMillis())
-            .apply()
+        val summary = SessionSummary.from(session, endedAtMillis = System.currentTimeMillis())
+        SessionSummaryStore(this).append(summary)
     }
 
     private fun showOverlay() {
