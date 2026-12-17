@@ -1,7 +1,9 @@
 package com.swarplay.demo
 
 import android.Manifest
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import com.swarplay.sensor.FaceCueCamera
+import com.swarplay.sensor.FaceTurnDetector
 import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
@@ -21,12 +23,15 @@ import com.swarplay.sensor.VocalCueListener
  * including those Android dispatches from the AccessibilityService.
  * This is a diagnostic playground, NOT an existing third-party game.
  */
-class DemoGameActivity : Activity() {
+class DemoGameActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var sensorStatus: TextView
     private lateinit var board: DemoBoardView
     private var voiceListener: VocalCueListener? = null
+    private var faceCamera: FaceCueCamera? = null
+    private lateinit var cameraStatus: TextView
     private val permissionCode = 2401
+    private val cameraPermissionCode = 2402
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +71,27 @@ class DemoGameActivity : Activity() {
             }
         }
         container.addView(voiceButton)
+        cameraStatus = TextView(this).apply {
+            text = "Camera test OFF. Use Enable head turns to drive left/right."
+            textSize = 13f
+            setTextColor(Color.DKGRAY)
+        }
+        container.addView(cameraStatus)
+        container.addView(Button(this).apply {
+            text = "Enable head turns (experimental)"
+            setOnClickListener {
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                    startCamera()
+                else requestPermissions(arrayOf(Manifest.permission.CAMERA), cameraPermissionCode)
+            }
+        })
+        container.addView(Button(this).apply {
+            text = "STOP camera"
+            setOnClickListener {
+                stopCamera()
+                cameraStatus.text = "Camera stopped."
+            }
+        })
         container.addView(Button(this).apply {
             text = "STOP sound"
             setOnClickListener {
@@ -84,6 +110,7 @@ class DemoGameActivity : Activity() {
             text = "End SwarPlay session"
             setOnClickListener {
                 stopVoice()
+                stopCamera()
                 SwarAccessibilityService.active?.stopControls()
                 finish()
             }
@@ -106,6 +133,29 @@ class DemoGameActivity : Activity() {
         ).also { it.start() }
     }
 
+    private fun startCamera() {
+        stopCamera()
+        cameraStatus.text = "Starting front camera..."
+        faceCamera = FaceCueCamera(
+            activity = this,
+            onTurn = { turn ->
+                runOnUiThread {
+                    val direction = if (turn == FaceTurnDetector.Turn.LEFT)
+                        GameAction.LEFT else GameAction.RIGHT
+                    val submitted = SwarAccessibilityService.active?.moveFromHeadTurn(direction) ?: false
+                    cameraStatus.text = if (submitted) "Head turn detected: ${direction.name}. Move submitted."
+                    else "Head turn detected, but no accessible move was sent. Check mode/game."
+                }
+            },
+            onStatus = { msg -> runOnUiThread { cameraStatus.text = msg } }
+        ).also { it.start() }
+    }
+
+    private fun stopCamera() {
+        faceCamera?.close()
+        faceCamera = null
+    }
+
     private fun stopVoice() {
         voiceListener?.stop()
         voiceListener = null
@@ -118,15 +168,20 @@ class DemoGameActivity : Activity() {
         if (requestCode == permissionCode) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startVoice()
             else sensorStatus.text = "Microphone permission denied; manual controls remain available."
+        } else if (requestCode == cameraPermissionCode) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startCamera()
+            else cameraStatus.text = "Camera permission denied; manual controls remain available."
         }
     }
 
     override fun onPause() {
+        stopCamera()
         stopVoice()
         super.onPause()
     }
 
     override fun onDestroy() {
+        stopCamera()
         stopVoice()
         super.onDestroy()
     }
