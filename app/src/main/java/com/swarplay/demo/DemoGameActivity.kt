@@ -8,13 +8,20 @@ import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import com.swarplay.core.GameAction
+import com.swarplay.core.RecallExercise
+import com.swarplay.core.Cue
+import com.swarplay.core.SessionController
 import com.swarplay.game.SwarAccessibilityService
 import com.swarplay.sensor.VocalCueListener
 
@@ -32,6 +39,10 @@ class DemoGameActivity : ComponentActivity() {
     private lateinit var cameraStatus: TextView
     private val permissionCode = 2401
     private val cameraPermissionCode = 2402
+    private val recall = RecallExercise()
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private lateinit var recallLabel: TextView
+    private lateinit var recallAnswers: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,7 +66,67 @@ class DemoGameActivity : ComponentActivity() {
         board = DemoBoardView(this) { action, moves ->
             status.text = "Last swipe: ${action.name} · Received gestures: $moves"
         }
-        container.addView(board, LinearLayout.LayoutParams(-1, 0, 1f))
+        container.addView(board, LinearLayout.LayoutParams(-1, (resources.displayMetrics.density * 310).toInt()))
+        // Use the actual board bounds, not guessed screen-relative touch positions.
+        fun updateBoardRegion() {
+            val loc = IntArray(2)
+            board.getLocationOnScreen(loc)
+            if (board.width > 0 && board.height > 0)
+                SwarAccessibilityService.active?.setDemoBoardRegion(
+                    Rect(loc[0], loc[1], loc[0] + board.width, loc[1] + board.height)
+                )
+        }
+        board.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateBoardRegion() }
+        board.post { updateBoardRegion() }
+        recallLabel = TextView(this).apply {
+            text = "Cognitive recall (select Memory / recall in Rehabilitation Mode)."
+            textSize = 15f
+            setTextColor(Color.rgb(90, 79, 67))
+        }
+        container.addView(recallLabel)
+        container.addView(Button(this).apply {
+            text = "Start selected-direction recall"
+            setOnClickListener {
+                val session = SwarAccessibilityService.active?.session
+                val action = session?.pendingAction
+                if (session?.state != SessionController.State.AWAITING_CUE ||
+                    session.activeExercise != Cue.RECALL || action == null) {
+                    recallLabel.text = "Select a direction in the overlay during a cognitive practice session first."
+                    recallAnswers.visibility = View.GONE
+                } else {
+                    recall.start(action)
+                    recallAnswers.visibility = View.GONE
+                    recallLabel.text = "Remember: ${action.name}. The direction will disappear shortly."
+                    uiHandler.postDelayed({
+                        if (!isFinishing && recall.isAnswerReady()) {
+                            recallLabel.text = "Which direction did you select? Choose below."
+                            recallAnswers.visibility = View.VISIBLE
+                        }
+                    }, 2700L)
+                }
+            }
+        })
+        recallAnswers = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            visibility = View.GONE
+        }
+        for (action in GameAction.entries) {
+            recallAnswers.addView(Button(this).apply {
+                text = action.name.take(1)
+                setOnClickListener {
+                    val correct = recall.answer(action)
+                    recallAnswers.visibility = View.GONE
+                    if (correct) {
+                        val accepted = SwarAccessibilityService.active?.confirmRecall(action) ?: false
+                        recallLabel.text = if (accepted) "Recall correct: move submitted."
+                            else "Recall correct, but game/session was not ready. Try a new prompt."
+                    } else {
+                        recallLabel.text = "Different direction selected. You can restart recall or skip practice."
+                    }
+                }
+            })
+        }
+        container.addView(recallAnswers)
         sensorStatus = TextView(this).apply {
             text = "Microphone test OFF. Tap Enable sound to test a sustained vocal tone."
             textSize = 13f
@@ -115,7 +186,21 @@ class DemoGameActivity : ComponentActivity() {
                 finish()
             }
         })
-        setContentView(container)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(container)
+        }
+        scroll.viewTreeObserver.addOnScrollChangedListener {
+            board.post {
+                val loc = IntArray(2)
+                board.getLocationOnScreen(loc)
+                if (board.width > 0 && board.height > 0)
+                    SwarAccessibilityService.active?.setDemoBoardRegion(
+                        Rect(loc[0], loc[1], loc[0] + board.width, loc[1] + board.height)
+                    )
+            }
+        }
+        setContentView(scroll)
     }
 
     private fun startVoice() {
@@ -175,6 +260,8 @@ class DemoGameActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        recall.reset()
+        uiHandler.removeCallbacksAndMessages(null)
         stopCamera()
         stopVoice()
         super.onPause()
