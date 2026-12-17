@@ -16,7 +16,8 @@
 - Direction selection, one-off touch gesture dispatch and **STOP** control, restricted to a user-configured, foreground Android package.
 - Mode-aware session controller: prescribed prompt counting, uncertain-result rejection, skip, pause, timed rest and automatic free play after the limit.
 - Explainable capability-to-action mapping recommendation **using illustrative scores only**.
-- Privacy-minimal on-device **session history** (bounded, aggregate counts only) with JSON export, plus a zero-dependency **backend service** that accepts the same document and serves aggregates.
+- Privacy-minimal on-device **session history** (bounded, aggregate counts only) with JSON export, plus a zero-dependency **backend service** that accepts the same document and serves aggregates, opt-in device upload, bearer-token auth, filters and a browser dashboard.
+- Dispatched swipes are reconciled with Android's gesture callback: the overlay and session totals track moves approved, **sent** (completed) and **failed** (cancelled).
 - Pure Kotlin unit tests and a proposed CI build/test workflow.
 
 **Not yet implemented:** hand/eyebrow tracking, camera-based personal calibration, offline speech word recognition, cognitive recall, real assessed capability mapping, therapist storage, cross-app camera/microphone foreground services, and physical-device validation. The in-game **Move / confirm** button represents manual confirmation, not successful AI inference.

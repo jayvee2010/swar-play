@@ -24,8 +24,14 @@ invariant that raw camera and microphone recordings are never persisted.
 
 - `core/SessionSummary`, `core/SessionHistory` — pure Kotlin, clock-injectable, unit tested.
 - `core/SessionSummaryJson` — versioned document codec (`schema: swarplay.session-history`,
-  `version: 1`). Unknown top-level keys are ignored for forward compatibility; unknown session
-  fields are rejected so a mismatched client fails loudly.
+  `version: 2`). Unknown top-level keys are ignored for forward compatibility; unknown session
+  fields are rejected so a mismatched client fails loudly, and counters outside `Int` range
+  are rejected instead of truncated.
+- **Gesture reconciliation:** `SessionController` counts `approvedMoves` when the session
+  policy approves a dispatch, then `completedMoves` / `cancelledMoves` from Android's gesture
+  callback (or when dispatch is refused). Outcome counters can never exceed approvals, and a
+  stale callback from a previous session is ignored because `start()` resets the counters.
+  The overlay shows `sent` and `failed` live, and the counts are part of every summary.
 - `data/SessionSummaryStore` — persists the history as one JSON document in SharedPreferences,
   so no database dependency is introduced. A corrupt document degrades to an empty history
   rather than crashing the app.
@@ -55,7 +61,7 @@ The control panel is **not** powered by camera or microphone recognition. The 'M
 - The external game package must be installed and entered exactly. No package is hardcoded or auto-identified.
 - Swipes use screen-relative coordinates, not game-specific calibrated board coordinates.
 - Foreground detection relies on accessibility window events and may need stricter window interrogation on particular Android versions.
-- A gesture may be cancelled by Android or the game; the controller currently counts an approved action before dispatch completion. Future iterations should reconcile results and log failures.
+- Gesture outcomes are reconciled with Android's `GestureResultCallback`: `completedMoves` means Android performed the swipe, not that the game accepted it. A gesture still in flight when the session stops counts as approved with no outcome, so `completedMoves + cancelledMoves` can be less than `approvedMoves`. Confirming in-game receipt remains future work.
 - The overlay occupies part of the display and may obscure the top region of some games.
 - Rest display refreshes on interaction; no periodic countdown display update.
 - This prototype has not been built or instrumented on a physical device.

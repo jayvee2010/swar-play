@@ -11,13 +11,13 @@ This milestone adds **a built-in 2048-style test board**, a live on-device micro
 
 ## Verify the accessibility bridge
 
-5. In the floating panel tap an arrow (e.g. LEFT), then **Move / confirm**. The board should update and increment the gesture count. If it doesn't:
+5. In the floating panel tap an arrow (e.g. LEFT), then **Move / confirm**. The board should update and increment the gesture count; the overlay's `sent:` counter should also increase once Android reports the swipe completed. If it doesn't:
    - Verify the accessibility service is actually enabled.
    - Ensure you are on the built-in game activity, not Android Settings or the launcher.
    - Try tapping inside the board manually.
-   - Read the overlay status text for `game not foreground`, `swipe cancelled` or `Move rejected`.
+   - Read the overlay status text for `game not foreground`, `swipe cancelled` or `Move rejected`; a cancelled or rejected swipe increments the overlay's `failed:` counter instead of `sent:`.
 6. Tap **Pause** and test that moves are blocked, then resume.
-7. Tap **STOP**. The overlay must disappear immediately and stop dispatching actions.
+7. Tap **STOP**. The overlay must disappear immediately and stop dispatching actions. In **Show session history**, the totals must include `N sent · M failed` and `sent + failed` must never exceed the moves count.
 
 ## Test microphone sensor (Accessibility Mode only)
 
@@ -54,7 +54,7 @@ This milestone adds **a built-in 2048-style test board**, a live on-device micro
 
 - The built-in game is a minimal 2048-like test harness, not a full implementation of 2048 and not a third-party game. Its swipe target now follows the game board's measured on-screen bounds.
 - Overlay controls need further ergonomics, a touch-region configuration and accessibility auditing.
-- The bridge currently records a confirmed move before Android reports gesture completion; actual move receipt should become authoritative in a future revision.
+- The bridge now reconciles Android's gesture callback into `sent` (completed) and `failed` (cancelled/rejected) counts; `Swipe completed` means Android performed the gesture, not that the game accepted it, and confirming in-game receipt remains a future revision.
 - No exercise recognition, fatigue measurement, medical outcomes or clinical validity is established.
 - Microphone captures while the built-in activity is visible. The feature is opt-in, ephemeral and not connected to any external game.
 - Camera head yaw thresholds are generic; they require comfortable calibration and explicit mapping approval before product use.
