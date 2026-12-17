@@ -1,0 +1,160 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const {
+  ValidationError,
+  validateSession,
+  parsePayload,
+  totalsFor,
+  SessionStore
+} = require('../lib/session-store');
+const fixture = require('../fixtures/sample-export.json');
+
+const validSession = fixture.sessions[0];
+
+function withTempStore(mutate, options = {}) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'swarplay-store-'));
+  const filePath = path.join(directory, 'sessions.json');
+  try {
+    return mutate(new SessionStore({ filePath, ...options }), filePath);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+function rejects(block, pattern) {
+  assert.throws(block, (error) => {
+    assert.ok(error instanceof ValidationError, `expected ValidationError, got ${error}`);
+    assert.equal(error.status, 400);
+    assert.match(error.message, pattern);
+    return true;
+  });
+}
+
+test('the app fixture satisfies the shared schema', () => {
+  assert.equal(fixture.schema, 'swarplay.session-history');
+  assert.equal(fixture.version, 1);
+  assert.deepEqual(parsePayload(fixture), fixture.sessions);
+});
+
+test('validateSession rejects unknown, missing and mistyped fields', () => {
+  rejects(() => validateSession({ ...validSession, package: 'com.example' }), /unknown field\(s\) package/);
+  rejects(() => {
+    const { prompts_used, ...without } = validSession;
+    return validateSession(without);
+  }, /missing field 'prompts_used'/);
+  rejects(() => validateSession({ ...validSession, id: '' }), /'id' must be a non-empty string/);
+  rejects(() => validateSession({ ...validSession, mode: 'THERAPY' }), /unknown mode 'THERAPY'/);
+  rejects(() => validateSession({ ...validSession, prompts_used: 1.5 }), /'prompts_used' must be an integer/);
+  rejects(() => validateSession({ ...validSession, approved_moves: -1 }), /'approved_moves' must not be negative/);
+  rejects(() => validateSession({ ...validSession, ended_at: 999 }), /'ended_at' must not precede 'started_at'/);
+  rejects(() => validateSession(null), /must be a JSON object/);
+});
+
+test('parsePayload accepts a document, an array or a single session', () => {
+  assert.deepEqual(parsePayload(fixture), fixture.sessions);
+  assert.deepEqual(parsePayload(fixture.sessions), fixture.sessions);
+  assert.deepEqual(parsePayload(validSession), [validSession]);
+});
+
+test('parsePayload rejects unsupported schema, version and shapes', () => {
+  rejects(() => parsePayload({ ...fixture, schema: 'other.schema' }), /unsupported schema/);
+  rejects(() => parsePayload({ ...fixture, version: 2 }), /unsupported version 2/);
+  rejects(() => parsePayload({ sessions: [] }), /missing 'schema'/);
+  rejects(() => parsePayload({ ...fixture, sessions: 'nope' }), /'sessions' must be an array/);
+  rejects(() => parsePayload({ hello: 'world' }), /payload must be/);
+  rejects(() => parsePayload('string'), /JSON object or array/);
+});
+
+test('store de-duplicates by session id', () => {
+  withTempStore((store) => {
+    assert.deepEqual(store.add(fixture.sessions), { added: 1, duplicates: 0, total: 1 });
+    assert.deepEqual(store.add(fixture.sessions), { added: 0, duplicates: 1, total: 1 });
+    assert.equal(store.size, 1);
+  });
+});
+
+test('store lists newest first and honours the limit', () => {
+  withTempStore((store) => {
+    store.add(fixture.sessions);
+    store.add([{ ...validSession, id: 's2' }]);
+    assert.deepEqual(store.list(1).map((entry) => entry.id), ['s2']);
+    assert.deepEqual(store.list().map((entry) => entry.id), ['s2', 's1']);
+  });
+});
+
+test('store bounds the number of retained sessions', () => {
+  withTempStore((store) => {
+    for (let index = 0; index < 5; index += 1) {
+      store.add([{ ...validSession, id: `s${index}` }]);
+    }
+    assert.equal(store.size, 3);
+    assert.deepEqual(store.list().map((entry) => entry.id), ['s4', 's3', 's2']);
+  }, { maxSessions: 3 });
+});
+
+test('totals aggregate every stored session', () => {
+  const totals = totalsFor([
+    { ...validSession, id: 'a' },
+    { ...validSession, id: 'b', prompts_used: 1, approved_moves: 9, started_at: 10, ended_at: 25 }
+  ]);
+  assert.deepEqual(totals, {
+    sessions: 2,
+    prompts_used: 4,
+    confirmed_cues: 4,
+    skipped_cues: 2,
+    uncertain_cues: 0,
+    approved_moves: 13,
+    total_duration_ms: 3015
+  });
+});
+
+test('store persists across instances and reports totals after reload', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'swarplay-store-'));
+  const filePath = path.join(directory, 'sessions.json');
+  try {
+    new SessionStore({ filePath }).add(fixture.sessions);
+    const reloaded = new SessionStore({ filePath });
+    assert.equal(reloaded.size, 1);
+    assert.deepEqual(reloaded.list()[0], validSession);
+    assert.equal(reloaded.totals().prompts_used, 3);
+
+    reloaded.clear();
+    assert.equal(new SessionStore({ filePath }).size, 0);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('clear removes every session', () => {
+  withTempStore((store) => {
+    store.add(fixture.sessions);
+    assert.equal(store.clear(), 1);
+    assert.equal(store.size, 0);
+    assert.deepEqual(store.totals(), {
+      sessions: 0,
+      prompts_used: 0,
+      confirmed_cues: 0,
+      skipped_cues: 0,
+      uncertain_cues: 0,
+      approved_moves: 0,
+      total_duration_ms: 0
+    });
+  });
+});
+
+test('a corrupt store file fails loudly instead of losing data silently', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'swarplay-store-'));
+  const filePath = path.join(directory, 'sessions.json');
+  try {
+    fs.writeFileSync(filePath, '{"schema":"swarplay.session-history",', 'utf8');
+    assert.throws(() => new SessionStore({ filePath }), /corrupt session store/);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
