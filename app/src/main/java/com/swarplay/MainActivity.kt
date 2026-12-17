@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
         var mode by remember { mutableStateOf(PlayMode.ACCESSIBILITY) }
         var packageName by remember { mutableStateOf("") }
         var maxPrompts by remember { mutableStateOf("8") }
+        var practiceExercise by remember { mutableStateOf(Cue.RECALL) }
         var message by remember { mutableStateOf("Enable the accessibility service to begin.") }
         var cues by remember { mutableStateOf(setOf(Cue.EYEBROW, Cue.HUM)) }
         var suggestions by remember { mutableStateOf(emptyList<Mapping>()) }
@@ -72,6 +73,14 @@ class MainActivity : ComponentActivity() {
             }
             Text(if (approved) "Sample mapping approved; sensors are NOT connected." else "No sample mapping approved.")
             HorizontalDivider()
+            if (mode == PlayMode.REHABILITATION) {
+                Text("Choose practice task (demonstration only)", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { practiceExercise = Cue.RECALL }) { Text("Memory / recall") }
+                    OutlinedButton(onClick = { practiceExercise = Cue.HAND_OPEN }) { Text("Hand opening (manual)") }
+                }
+                Text("Selected: ${practiceExercise.name}. Memory recall is interactive; hand opening is not yet linked to camera AI.")
+            }
             Text("3 · Test controls on a visible game", style = MaterialTheme.typography.titleMedium)
             Text("Start the built-in test board to verify the overlay sends swipes. No other game needed.")
             Button(onClick = {
@@ -81,7 +90,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     val limit = maxPrompts.toIntOrNull() ?: 8
                     val plan = if (mode == PlayMode.REHABILITATION)
-                        RehabPlan(Cue.HAND_OPEN, limit.coerceIn(1,100), 4, 10) else null
+                        RehabPlan(practiceExercise, limit.coerceIn(1,100), 4, 10) else null
                     bridge.begin(GameProfile(applicationContext.packageName, "SwarPlay test board"), mode, plan)
                     startActivity(Intent(this@MainActivity, DemoGameActivity::class.java))
                     message = "Test board launched. Use overlay arrows then Move/confirm."
@@ -119,7 +128,7 @@ class MainActivity : ComponentActivity() {
                     else -> {
                         val profile = GameProfile(packageName, "Selected game")
                         val plan = if (mode == PlayMode.REHABILITATION)
-                            RehabPlan(Cue.HAND_OPEN, limit!!, 4, 30) else null
+                            RehabPlan(practiceExercise, limit!!, 4, 30) else null
                         service.begin(profile, mode, plan)
                         startActivity(launch)
                         "Session started. Use the floating control panel in the game."
@@ -134,7 +143,7 @@ class MainActivity : ComponentActivity() {
             HorizontalDivider()
             Text("MVP status", style = MaterialTheme.typography.titleMedium)
             Text("Working foundation: manual overlay → session policy → Android gestures.")
-            Text("Not built yet: camera/voice AI, calibration, automatic mapping activation, persistence or clinical tracking.")
+            Text("Experimental sensors work only with the built-in demo game. Cognitive recall is interactive. Hand exercise recognition, personalised vocal-word recognition, mapping activation and clinical tracking remain in development.")
             Text("Privacy: microphone only runs after permission and Enable sound in the test board. Raw audio is not saved.")
         }
     }
