@@ -33,15 +33,15 @@ This milestone adds **a built-in 2048-style test board**, a live on-device micro
 14. The test board should receive **one move per completed head turn**. If no action occurs, check the status text and confirm only one face is visible. Extreme lighting, occlusion and certain devices may reduce reliability.
 15. Tap **STOP camera** or navigate away; camera capture must stop. This camera input is *not* available while another game's activity is foreground.
 
-## Rehabilitation policy checks
+## Cognitive recall practice (new)\n\n16. Back in SwarPlay, choose **Practise Through Play** and **Memory / recall**. Set a practice prompt limit and open the built-in test game.\n17. Select a direction using the floating overlay. Press **Start selected-direction recall** on the game screen. The direction appears briefly and is then hidden.\n18. After the recall delay, tap the matching direction on the game's four answer buttons. A correct response requests one game move; an incorrect answer does not. You may always use **Skip** to continue playing.\n19. The floating panel's generic **Move / confirm** button cannot bypass a memory prompt. After the prescribed limit, the game returns to accessible free play.\n20. End the session, return to the SwarPlay home screen, and tap **Show last session summary** to see aggregate, on-device event counts. These are not clinical scores.\n\n## Rehabilitation policy checks
 
-16. Select **Practise Through Play**, choose a prompt limit, and start the built-in test game.
-17. Choose a direction; **Move / confirm** is a **manual simulation** of a completed rehabilitation cue, NOT a validated exercise. Verify prompts, rest, skip and free-play transition.
-18. Camera head turns and vocal tone events must **not** count as prescribed hand-opening rehabilitation cues in this milestone.
+21. Select **Practise Through Play** and **Hand opening (manual)**, choose a prompt limit, and start the built-in test game.
+22. Choose a direction; **Move / confirm** is a **manual simulation** of a completed hand-opening cue, NOT a validated exercise. Verify prompts, rest, skip and free-play transition.
+23. Camera head turns and vocal tone events must **not** count as prescribed hand-opening rehabilitation cues in this milestone.
 
 ## Known technical limitations
 
-- The built-in game is a minimal 2048-like test harness, not a full implementation of 2048 and not a third-party game.
+- The built-in game is a minimal 2048-like test harness, not a full implementation of 2048 and not a third-party game. Its swipe target now follows the game board's measured on-screen bounds.
 - Overlay controls need further ergonomics, a touch-region configuration and accessibility auditing.
 - The bridge currently records a confirmed move before Android reports gesture completion; actual move receipt should become authoritative in a future revision.
 - No exercise recognition, fatigue measurement, medical outcomes or clinical validity is established.
