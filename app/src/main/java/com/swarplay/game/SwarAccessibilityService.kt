@@ -168,6 +168,18 @@ class SwarAccessibilityService : AccessibilityService() {
         return true
     }
 
+    /**
+     * Live head-turn input for the built-in playground only. External games
+     * require explicit game profiles and foreground-camera lifecycle work.
+     */
+    fun moveFromHeadTurn(action: GameAction): Boolean {
+        if (session.mode != PlayMode.ACCESSIBILITY ||
+            allowedProfile?.packageName != packageName || !gameIsReady()) return false
+        if (!session.choose(action)) return false
+        dispatchApproved(session.accessibleMove())
+        return true
+    }
+
     private fun gameIsReady(): Boolean =
         allowedProfile?.packageName == foregroundPackage &&
             !gestureInFlight && session.state != SessionController.State.STOPPED &&
