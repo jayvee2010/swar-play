@@ -91,19 +91,24 @@ class SwarAccessibilityService : AccessibilityService() {
             "↓" to GameAction.DOWN, "→" to GameAction.RIGHT
         )) {
             directions.addView(controlButton(label) {
-                val chosen = session.choose(action)
-                refreshOverlay(if (chosen) "Selected ${action.name}." else "Wait for rest or resume.")
+                if (gameIsReady()) {
+                    val chosen = session.choose(action)
+                    refreshOverlay(if (chosen) "Selected ${action.name}." else "Wait for rest or resume.")
+                } else refreshOverlay("Game not foreground; no practice prompt issued.")
             })
         }
         panel.addView(directions)
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         controls.addView(controlButton("Move / confirm") {
-            val action = if (session.state == SessionController.State.AWAITING_CUE)
-                session.confirm(RecognitionStatus.DETECTED) else session.accessibleMove()
-            dispatchApproved(action)
+            if (gameIsReady()) {
+                val action = if (session.state == SessionController.State.AWAITING_CUE)
+                    session.confirm(RecognitionStatus.DETECTED) else session.accessibleMove()
+                dispatchApproved(action)
+            } else refreshOverlay("Game not foreground; prompt preserved.")
         })
         controls.addView(controlButton("Skip") {
-            dispatchApproved(session.skipAndMove())
+            if (gameIsReady()) dispatchApproved(session.skipAndMove())
+            else refreshOverlay("Game not foreground; prompt preserved.")
         })
         panel.addView(controls)
         val safety = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -154,6 +159,11 @@ class SwarAccessibilityService : AccessibilityService() {
         }
         actionLabel?.text = "Selected: ${session.pendingAction ?: "none"}  |  prompts: ${session.promptsUsed}"
     }
+
+    private fun gameIsReady(): Boolean =
+        allowedProfile?.packageName == foregroundPackage &&
+            !gestureInFlight && session.state != SessionController.State.STOPPED &&
+            session.state != SessionController.State.PAUSED
 
     /**
      * Returns false unless the approved package is actually foreground.
