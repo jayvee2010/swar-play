@@ -122,10 +122,9 @@ function parsePayload(body) {
   throw new ValidationError('payload must be a session-history document, an array or a single session');
 }
 
-/** Aggregate view over sessions; field names mirror the JSON session schema. */
-function totalsFor(sessions) {
-  const totals = {
-    sessions: sessions.length,
+function emptyTotals() {
+  return {
+    sessions: 0,
     prompts_used: 0,
     confirmed_cues: 0,
     skipped_cues: 0,
@@ -133,14 +132,28 @@ function totalsFor(sessions) {
     approved_moves: 0,
     total_duration_ms: 0
   };
+}
+
+function addToTotals(totals, session) {
+  totals.sessions += 1;
+  totals.prompts_used += session.prompts_used;
+  totals.confirmed_cues += session.confirmed_cues;
+  totals.skipped_cues += session.skipped_cues;
+  totals.uncertain_cues += session.uncertain_cues;
+  totals.approved_moves += session.approved_moves;
+  totals.total_duration_ms += session.ended_at - session.started_at;
+}
+
+/** Aggregate view over sessions plus a per-mode breakdown; field names mirror the JSON schema. */
+function totalsFor(sessions) {
+  const totals = emptyTotals();
+  const byMode = {};
+  for (const mode of MODES) byMode[mode] = emptyTotals();
   for (const session of sessions) {
-    totals.prompts_used += session.prompts_used;
-    totals.confirmed_cues += session.confirmed_cues;
-    totals.skipped_cues += session.skipped_cues;
-    totals.uncertain_cues += session.uncertain_cues;
-    totals.approved_moves += session.approved_moves;
-    totals.total_duration_ms += session.ended_at - session.started_at;
+    addToTotals(totals, session);
+    addToTotals(byMode[session.mode], session);
   }
+  totals.by_mode = byMode;
   return totals;
 }
 
@@ -197,14 +210,25 @@ class SessionStore {
     return { added, duplicates, total: this.sessions.size };
   }
 
-  /** Newest first, capped at [limit] entries. */
-  list(limit = 100) {
-    const newestFirst = Array.from(this.sessions.values()).reverse();
-    return limit > 0 ? newestFirst.slice(0, limit) : newestFirst;
+  /**
+   * Newest first, capped at [limit]. Optional filters: [mode], [since] keeps sessions that
+   * ended at or after it, [until] keeps sessions that started at or before it (ms timestamps).
+   */
+  query({ limit = 100, mode, since, until } = {}) {
+    let entries = Array.from(this.sessions.values());
+    if (mode) entries = entries.filter((entry) => entry.mode === mode);
+    if (since !== undefined) entries = entries.filter((entry) => entry.ended_at >= since);
+    if (until !== undefined) entries = entries.filter((entry) => entry.started_at <= until);
+    entries.reverse();
+    return limit > 0 ? entries.slice(0, limit) : entries;
   }
 
-  totals() {
-    return totalsFor(Array.from(this.sessions.values()));
+  list(limit = 100) {
+    return this.query({ limit });
+  }
+
+  totals(filters = {}) {
+    return totalsFor(this.query({ limit: 0, ...filters }));
   }
 
   clear() {
@@ -238,6 +262,7 @@ class SessionStore {
 module.exports = {
   SCHEMA,
   VERSION,
+  MODES,
   SESSION_FIELDS,
   ValidationError,
   StatusError,

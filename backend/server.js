@@ -4,27 +4,42 @@
  * SwarPlay session backend: a small, dependency-free HTTP service that stores the
  * privacy-minimal session exports produced by the Android app and serves aggregates.
  *
- * It is a local/trusted-network prototype. It has no authentication and no TLS; do not
- * expose it to the public internet without putting it behind a real gateway.
+ *   GET    /                          browser dashboard for totals and recent sessions
+ *   GET    /health                    liveness plus stored session count (never needs a token)
+ *   GET    /api/v1/sessions           stored sessions, newest first
+ *                                     filters: limit, mode, since, until
+ *   GET    /api/v1/sessions/summary   aggregate totals with a per-mode breakdown; same filters
+ *   POST   /api/v1/sessions           store an export document, an array or one session
+ *   DELETE /api/v1/sessions           delete every stored session
  *
- *   GET    /health                     liveness plus stored session count
- *   GET    /api/v1/sessions?limit=N    stored sessions, newest first (default 100, max 500)
- *   GET    /api/v1/sessions/summary    aggregate totals across every stored session
- *   POST   /api/v1/sessions            store an export document, an array or one session
- *   DELETE /api/v1/sessions            delete every stored session
+ * Auth: when a token is configured (SWARPLAY_API_TOKEN or `createServer({ token })`), every
+ * /api/v1/* route requires `Authorization: Bearer <token>`; /health and / stay open. Without
+ * a token the service is open, so keep it on 127.0.0.1 or a trusted network. There is no TLS:
+ * terminate HTTPS in front of it for anything beyond a local prototype.
  *
- * Usage: `npm start` (PORT and SWARPLAY_STORE_PATH are read from the environment).
+ * Usage: `npm start`.
+ * Environment: PORT, SWARPLAY_STORE_PATH, SWARPLAY_API_TOKEN.
  */
 
+const crypto = require('node:crypto');
+const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { SessionStore, ValidationError, StatusError, parsePayload } = require('./lib/session-store');
+const {
+  MODES,
+  SessionStore,
+  ValidationError,
+  StatusError,
+  parsePayload,
+  totalsFor
+} = require('./lib/session-store');
 
 const DEFAULT_PORT = 8787;
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_MAX_BODY_BYTES = 1_000_000;
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
+const DASHBOARD_PATH = path.join(__dirname, 'public', 'index.html');
 
 class PayloadTooLargeError extends Error {
   constructor(limit) {
@@ -42,6 +57,15 @@ function sendJson(res, status, payload, headers = {}) {
     ...headers
   });
   res.end(body);
+}
+
+function sendHtml(res, status, html) {
+  res.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Length': Buffer.byteLength(html),
+    'Cache-Control': 'no-store'
+  });
+  res.end(html);
 }
 
 function readBody(req, maxBytes) {
@@ -80,7 +104,49 @@ function parseLimit(url) {
   return value;
 }
 
-async function route(req, res, store, maxBodyBytes) {
+/** Parses `mode`, `since` and `until` query parameters; throws ValidationError on bad input. */
+function parseFilters(url) {
+  const filters = {};
+  const mode = url.searchParams.get('mode');
+  if (mode !== null) {
+    if (!MODES.has(mode)) {
+      throw new ValidationError(`unknown mode '${mode}', expected one of ${Array.from(MODES).join(', ')}`);
+    }
+    filters.mode = mode;
+  }
+  for (const key of ['since', 'until']) {
+    const raw = url.searchParams.get(key);
+    if (raw === null) continue;
+    if (!/^\d{1,16}$/.test(raw)) {
+      throw new ValidationError(`'${key}' must be a non-negative integer timestamp in milliseconds`);
+    }
+    filters[key] = Number(raw);
+  }
+  if (filters.since !== undefined && filters.until !== undefined && filters.since > filters.until) {
+    throw new ValidationError("'since' must not be after 'until'");
+  }
+  return filters;
+}
+
+function bearerToken(req) {
+  const header = req.headers.authorization;
+  if (typeof header !== 'string') return null;
+  const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
+  return match ? match[1] : null;
+}
+
+/** Constant-time bearer-token check; an unconfigured token leaves the route open. */
+function isAuthorized(req, token) {
+  if (!token) return true;
+  const presented = bearerToken(req);
+  if (presented === null) return false;
+  const given = Buffer.from(presented, 'utf8');
+  const expected = Buffer.from(token, 'utf8');
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected);
+}
+
+async function route(req, res, store, options) {
+  const { maxBodyBytes, token, dashboardHtml } = options;
   const url = new URL(req.url, 'http://localhost');
   const { pathname } = url;
 
@@ -89,10 +155,27 @@ async function route(req, res, store, maxBodyBytes) {
     return sendJson(res, 200, { status: 'ok', sessions: store.size });
   }
 
+  if (pathname === '/') {
+    if (req.method !== 'GET') throw methodNotAllowed(req, pathname);
+    return sendHtml(res, 200, dashboardHtml);
+  }
+
+  if (pathname.startsWith('/api/v1/') && !isAuthorized(req, token)) {
+    const error = new StatusError(401, 'missing or invalid bearer token');
+    error.headers = { 'WWW-Authenticate': 'Bearer' };
+    throw error;
+  }
+
   if (pathname === '/api/v1/sessions') {
     if (req.method === 'GET') {
-      const sessions = store.list(parseLimit(url));
-      return sendJson(res, 200, { count: sessions.length, total: store.size, sessions });
+      const limit = parseLimit(url);
+      const matched = store.query({ limit: 0, ...parseFilters(url) });
+      return sendJson(res, 200, {
+        count: Math.min(limit, matched.length),
+        matched: matched.length,
+        total: store.size,
+        sessions: matched.slice(0, limit)
+      });
     }
     if (req.method === 'POST') {
       const raw = await readBody(req, maxBodyBytes);
@@ -112,7 +195,7 @@ async function route(req, res, store, maxBodyBytes) {
 
   if (pathname === '/api/v1/sessions/summary') {
     if (req.method !== 'GET') throw methodNotAllowed(req, pathname);
-    return sendJson(res, 200, store.totals());
+    return sendJson(res, 200, totalsFor(store.query({ limit: 0, ...parseFilters(url) })));
   }
 
   throw new StatusError(404, `no route for ${pathname}`);
@@ -120,18 +203,33 @@ async function route(req, res, store, maxBodyBytes) {
 
 function methodNotAllowed(req, pathname) {
   const error = new StatusError(405, `${req.method} is not allowed for ${pathname}`);
-  error.allow = pathname === '/api/v1/sessions' ? 'GET, POST, DELETE' : 'GET';
+  error.headers = { Allow: pathname === '/api/v1/sessions' ? 'GET, POST, DELETE' : 'GET' };
   return error;
 }
 
-function createServer({ store, maxBodyBytes = DEFAULT_MAX_BODY_BYTES } = {}) {
+function createServer({
+  store,
+  token = null,
+  maxBodyBytes = DEFAULT_MAX_BODY_BYTES,
+  logger = null,
+  dashboardHtml
+} = {}) {
   if (!store) throw new Error('createServer requires a store');
+  const html = dashboardHtml === undefined ? fs.readFileSync(DASHBOARD_PATH, 'utf8') : dashboardHtml;
+  const options = { maxBodyBytes, token, dashboardHtml: html };
   return http.createServer((req, res) => {
-    route(req, res, store, maxBodyBytes).catch((error) => {
+    const startedAt = process.hrtime.bigint();
+    if (logger) {
+      res.on('finish', () => {
+        const elapsedMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+        logger(`${req.method} ${req.url} ${res.statusCode} ${elapsedMs.toFixed(1)}ms`);
+      });
+    }
+    route(req, res, store, options).catch((error) => {
       const status = Number.isInteger(error.status) ? error.status : 500;
       if (status >= 500) console.error(error);
       const message = status >= 500 ? 'internal server error' : error.message;
-      sendJson(res, status, { error: message }, error.allow ? { Allow: error.allow } : {});
+      sendJson(res, status, { error: message }, error.headers || {});
     });
   });
 }
@@ -140,18 +238,30 @@ function start({
   port = DEFAULT_PORT,
   host = DEFAULT_HOST,
   storePath = process.env.SWARPLAY_STORE_PATH || path.join(__dirname, 'data', 'sessions.json'),
-  maxBodyBytes
+  token = process.env.SWARPLAY_API_TOKEN || null,
+  maxBodyBytes,
+  logger = (line) => console.log(line)
 } = {}) {
   const store = new SessionStore({ filePath: storePath });
-  const server = createServer({ store, maxBodyBytes });
+  const server = createServer({ store, token, maxBodyBytes, logger });
   server.listen(port, host, () => {
-    console.log(`SwarPlay session backend listening on http://${host}:${server.address().port}`);
+    const portInUse = server.address().port;
+    console.log(
+      `SwarPlay session backend listening on http://${host}:${portInUse} ` +
+        (token ? '(bearer token required for /api/v1/*)' : '(no token configured: open on this host)')
+    );
   });
   return server;
 }
 
 if (require.main === module) {
-  start({ port: Number(process.env.PORT || DEFAULT_PORT) });
+  const server = start({ port: Number(process.env.PORT || DEFAULT_PORT) });
+  const shutdown = () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 5000).unref();
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
 
 module.exports = { createServer, start, DEFAULT_PORT, DEFAULT_LIMIT, MAX_LIMIT };

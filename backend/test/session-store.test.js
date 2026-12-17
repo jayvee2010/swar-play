@@ -98,12 +98,13 @@ test('store bounds the number of retained sessions', () => {
   }, { maxSessions: 3 });
 });
 
-test('totals aggregate every stored session', () => {
+test('totals aggregate every stored session and break them down by mode', () => {
   const totals = totalsFor([
     { ...validSession, id: 'a' },
-    { ...validSession, id: 'b', prompts_used: 1, approved_moves: 9, started_at: 10, ended_at: 25 }
+    { ...validSession, id: 'b', prompts_used: 1, approved_moves: 9, started_at: 10, ended_at: 25 },
+    { ...validSession, id: 'c', mode: 'ACCESSIBILITY', prompts_used: 0, confirmed_cues: 0, skipped_cues: 0, approved_moves: 5 }
   ]);
-  assert.deepEqual(totals, {
+  const rehabilitation = {
     sessions: 2,
     prompts_used: 4,
     confirmed_cues: 4,
@@ -111,6 +112,42 @@ test('totals aggregate every stored session', () => {
     uncertain_cues: 0,
     approved_moves: 13,
     total_duration_ms: 3015
+  };
+  const accessibility = {
+    sessions: 1,
+    prompts_used: 0,
+    confirmed_cues: 0,
+    skipped_cues: 0,
+    uncertain_cues: 0,
+    approved_moves: 5,
+    total_duration_ms: 3000
+  };
+  assert.deepEqual(totals, {
+    sessions: 3,
+    prompts_used: 4,
+    confirmed_cues: 4,
+    skipped_cues: 2,
+    uncertain_cues: 0,
+    approved_moves: 18,
+    total_duration_ms: 6015,
+    by_mode: { ACCESSIBILITY: accessibility, REHABILITATION: rehabilitation }
+  });
+});
+
+test('query filters by mode and time window', () => {
+  withTempStore((store) => {
+    store.add([
+      { ...validSession, id: 'a', mode: 'ACCESSIBILITY', started_at: 0, ended_at: 100 },
+      { ...validSession, id: 'b', mode: 'REHABILITATION', started_at: 200, ended_at: 300 },
+      { ...validSession, id: 'c', mode: 'REHABILITATION', started_at: 400, ended_at: 500 }
+    ]);
+    assert.deepEqual(store.query({ mode: 'REHABILITATION' }).map((entry) => entry.id), ['c', 'b']);
+    assert.deepEqual(store.query({ mode: 'ACCESSIBILITY' }).map((entry) => entry.id), ['a']);
+    assert.deepEqual(store.query({ since: 250 }).map((entry) => entry.id), ['c', 'b']);
+    assert.deepEqual(store.query({ until: 250 }).map((entry) => entry.id), ['b', 'a']);
+    assert.deepEqual(store.query({ mode: 'REHABILITATION', since: 250, until: 450 }).map((entry) => entry.id), ['c', 'b']);
+    assert.equal(store.totals({ mode: 'ACCESSIBILITY' }).sessions, 1);
+    assert.equal(store.totals({ since: 250 }).sessions, 2);
   });
 });
 
@@ -136,7 +173,7 @@ test('clear removes every session', () => {
     store.add(fixture.sessions);
     assert.equal(store.clear(), 1);
     assert.equal(store.size, 0);
-    assert.deepEqual(store.totals(), {
+    const zeros = {
       sessions: 0,
       prompts_used: 0,
       confirmed_cues: 0,
@@ -144,7 +181,8 @@ test('clear removes every session', () => {
       uncertain_cues: 0,
       approved_moves: 0,
       total_duration_ms: 0
-    });
+    };
+    assert.deepEqual(store.totals(), { ...zeros, by_mode: { ACCESSIBILITY: zeros, REHABILITATION: zeros } });
   });
 });
 

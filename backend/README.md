@@ -1,7 +1,8 @@
 # SwarPlay session backend
 
 A small, **zero-dependency** Node.js service that stores the privacy-minimal session exports
-produced by the SwarPlay Android app and serves aggregate totals over HTTP.
+produced by the SwarPlay Android app and serves aggregates over HTTP — plus a built-in browser
+dashboard for looking at them.
 
 It exists so a session history can leave the phone in a controlled, inspectable format. It is
 **not** a clinic platform: there are no accounts, no therapist workflows and no clinical
@@ -21,20 +22,22 @@ person.
 
 ```bash
 cd backend
-npm test          # 22 tests, node:test, no dependencies to install
-npm start         # http://127.0.0.1:8787
+npm test          # 27 tests, node:test, no dependencies to install
+npm start         # http://127.0.0.1:8787  (dashboard at http://127.0.0.1:8787/)
 ```
 
 Requires Node 18 or newer. There is no `npm install` step: the service uses only `node:http`,
-`node:fs` and `node:test`.
+`node:fs`, `node:crypto` and `node:test`. Open `http://127.0.0.1:8787/` in a browser for a
+dashboard of totals, per-mode breakdown and recent sessions.
 
 ## API
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Liveness plus the stored session count |
-| `GET` | `/api/v1/sessions?limit=N` | Stored sessions, **newest first** (default 100, max 500) |
-| `GET` | `/api/v1/sessions/summary` | Aggregate totals across every stored session |
+| `GET` | `/` | Browser dashboard (HTML, no external assets) |
+| `GET` | `/health` | Liveness plus the stored session count — never requires a token |
+| `GET` | `/api/v1/sessions` | Stored sessions, **newest first**. Query: `limit`, `mode`, `since`, `until` |
+| `GET` | `/api/v1/sessions/summary` | Aggregate totals plus a per-mode breakdown. Same filters as above |
 | `POST` | `/api/v1/sessions` | Store an export document, an array of sessions, or one session |
 | `DELETE` | `/api/v1/sessions` | Delete every stored session |
 
@@ -49,15 +52,41 @@ curl -s -X POST http://127.0.0.1:8787/api/v1/sessions \
 
 curl -s http://127.0.0.1:8787/api/v1/sessions/summary
 # {"sessions":1,"prompts_used":3,"confirmed_cues":2,"skipped_cues":1,
-#  "uncertain_cues":0,"approved_moves":4,"total_duration_ms":3000}
+#  "uncertain_cues":0,"approved_moves":4,"total_duration_ms":3000,
+#  "by_mode":{"ACCESSIBILITY":{...},"REHABILITATION":{...}}}
 ```
+
+### Filters
+
+`GET /api/v1/sessions` and `GET /api/v1/sessions/summary` accept:
+
+| Parameter | Meaning |
+| --- | --- |
+| `limit` | Rows to return, 1–500 (default 100); only on `/sessions` |
+| `mode` | `ACCESSIBILITY` or `REHABILITATION` |
+| `since` | Keep sessions that **ended at or after** this millisecond timestamp |
+| `until` | Keep sessions that **started at or before** this millisecond timestamp |
+
+Invalid values (`mode=THERAPY`, `since=abc`, `since` after `until`) answer `400`. The listing
+reports `count` (returned), `matched` (after filters, before `limit`) and `total` (all stored).
+
+### Authentication
+
+By default the service is **open** and binds to `127.0.0.1`. Set `SWARPLAY_API_TOKEN` to
+require `Authorization: Bearer <token>` on every `/api/v1/*` route; `/health` and `/` stay
+open. Tokens are compared in constant time. There is **no TLS** — terminate HTTPS in front of
+the service (or use it only on a trusted local network) for anything beyond a prototype.
+
+The Android app's **Backend sync** section sends the same `Authorization` header when a token
+is entered there.
 
 ### Response codes
 
 - `200` / `201` — success
-- `400` — schema violation or malformed JSON; **nothing is stored**
+- `400` — schema violation, bad filter or malformed JSON; **nothing is stored**
+- `401` — missing or invalid bearer token (a token is configured); `WWW-Authenticate: Bearer`
 - `404` — unknown path
-- `405` — unsupported method (an `Allow` header is returned)
+- `405` — unsupported method
 - `413` — request body above 1 MB
 
 Uploads are **idempotent**: sessions are de-duplicated by `id`, so re-posting the same export
@@ -65,8 +94,8 @@ reports `duplicates` instead of creating a second record.
 
 ## The shared schema
 
-`fixtures/sample-export.json` is the contract fixture. It is byte-for-byte the document
-produced by `SessionSummaryJson.write(...)` on the device and asserted by
+`fixtures/sample-export.json` is the contract fixture. It is the document produced by
+`SessionSummaryJson.write(...)` on the device and asserted byte-for-byte by
 `SessionSummaryJsonTest.writesTheVersionedContractDocument` in the Android test suite, so both
 sides are pinned to the same format.
 
@@ -105,10 +134,12 @@ Counts are engineering logs, not medical results.
 | --- | --- | --- |
 | `PORT` | `8787` | Listening port |
 | `SWARPLAY_STORE_PATH` | `backend/data/sessions.json` | JSON file used for persistence |
+| `SWARPLAY_API_TOKEN` | _(unset)_ | When set, `/api/v1/*` requires `Authorization: Bearer <token>` |
 
 The store keeps at most 1000 sessions (oldest dropped) and is written atomically via a
 temporary file plus rename. A corrupt store file makes startup fail loudly rather than
-silently discarding history.
+silently discarding history. Each request is logged as one line
+(`METHOD url status duration`), and `SIGINT`/`SIGTERM` shut the server down cleanly.
 
 ## Tests
 
@@ -117,14 +148,17 @@ npm test
 ```
 
 `test/session-store.test.js` covers schema validation, payload shapes, de-duplication,
-bounding, totals, persistence across restarts and corrupt-file handling.
-`test/server.test.js` exercises the HTTP surface end to end: happy paths, idempotency,
-aggregation, every rejection code, `404`/`405` and the body-size limit.
+bounding, totals with per-mode breakdown, filters, persistence across restarts and corrupt-file
+handling. `test/server.test.js` exercises the HTTP surface end to end: happy paths,
+idempotency, aggregation, filters, token auth (`401`), the dashboard, request logging, every
+rejection code, `404`/`405` and the body-size limit.
 
 ## Limitations
 
-- **No authentication and no TLS.** It binds to `127.0.0.1` by default and is intended for a
-  trusted local network. Do not expose it publicly without a real gateway in front of it.
+- **No TLS.** Set `SWARPLAY_API_TOKEN` and put a real gateway in front before exposing it
+  beyond a trusted local network.
+- The token is a shared secret, not user accounts: anyone with it can read and delete all
+  sessions.
 - Storage is a single JSON file: no indexing, no concurrency control beyond one process, and
   no encryption at rest.
 - Nothing it returns is a clinical measurement, and no clinical efficacy claim is made.

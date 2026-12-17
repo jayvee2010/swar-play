@@ -105,8 +105,71 @@ test('GET /summary aggregates every stored session', async () => {
     skipped_cues: 2,
     uncertain_cues: 0,
     approved_moves: 11,
-    total_duration_ms: 5500
+    total_duration_ms: 5500,
+    by_mode: {
+      ACCESSIBILITY: {
+        sessions: 1,
+        prompts_used: 1,
+        confirmed_cues: 2,
+        skipped_cues: 1,
+        uncertain_cues: 0,
+        approved_moves: 7,
+        total_duration_ms: 2500
+      },
+      REHABILITATION: {
+        sessions: 1,
+        prompts_used: 3,
+        confirmed_cues: 2,
+        skipped_cues: 1,
+        uncertain_cues: 0,
+        approved_moves: 4,
+        total_duration_ms: 3000
+      }
+    }
   });
+});
+
+test('GET filters by mode and time window and summary honours the same filters', async () => {
+  const post = (session) => fetch(`${baseUrl}/api/v1/sessions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(session)
+  });
+  await post({ ...fixture.sessions[0], id: 'r1', mode: 'REHABILITATION', started_at: 0, ended_at: 100 });
+  await post({ ...fixture.sessions[0], id: 'a1', mode: 'ACCESSIBILITY', started_at: 200, ended_at: 300 });
+  await post({ ...fixture.sessions[0], id: 'r2', mode: 'REHABILITATION', started_at: 400, ended_at: 500 });
+
+  const byMode = await (await fetch(`${baseUrl}/api/v1/sessions?mode=REHABILITATION`)).json();
+  assert.deepEqual(byMode.sessions.map((entry) => entry.id), ['r2', 'r1']);
+  assert.equal(byMode.count, 2);
+  assert.equal(byMode.matched, 2);
+  assert.equal(byMode.total, 3);
+
+  const window = await (await fetch(`${baseUrl}/api/v1/sessions?since=250&limit=1`)).json();
+  assert.deepEqual(window.sessions.map((entry) => entry.id), ['r2']);
+  assert.equal(window.matched, 2);
+  assert.equal(window.count, 1);
+
+  const summary = await (await fetch(`${baseUrl}/api/v1/sessions/summary?mode=ACCESSIBILITY`)).json();
+  assert.equal(summary.sessions, 1);
+  assert.equal(summary.prompts_used, 3);
+  assert.equal(summary.by_mode.REHABILITATION.sessions, 0);
+
+  assert.equal((await fetch(`${baseUrl}/api/v1/sessions?mode=THERAPY`)).status, 400);
+  assert.equal((await fetch(`${baseUrl}/api/v1/sessions?since=abc`)).status, 400);
+  assert.equal((await fetch(`${baseUrl}/api/v1/sessions?since=10&until=5`)).status, 400);
+  assert.equal((await fetch(`${baseUrl}/api/v1/sessions/summary?mode=THERAPY`)).status, 400);
+});
+
+test('GET / serves the dashboard page and rejects other methods', async () => {
+  const response = await fetch(`${baseUrl}/`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/html/);
+  assert.match(await response.text(), /SwarPlay session backend/);
+
+  const refused = await fetch(`${baseUrl}/`, { method: 'POST' });
+  assert.equal(refused.status, 405);
+  assert.equal(refused.headers.get('allow'), 'GET');
 });
 
 test('GET limit must be a positive integer within the allowed range', async () => {
@@ -182,4 +245,63 @@ test('an oversized body is rejected with 413', async () => {
   } finally {
     await new Promise((resolve) => smallServer.close(resolve));
   }
+});
+
+async function withServer(options, run) {
+  const scopedServer = createServer(options);
+  await new Promise((resolve) => scopedServer.listen(0, '127.0.0.1', resolve));
+  try {
+    await run(`http://127.0.0.1:${scopedServer.address().port}`);
+  } finally {
+    await new Promise((resolve) => scopedServer.close(resolve));
+  }
+}
+
+test('with a token configured, /api/v1/* requires a matching bearer token', async () => {
+  await withServer({ store: new SessionStore({}), token: 'secret-token' }, async (url) => {
+    assert.equal((await fetch(`${url}/health`)).status, 200);
+    assert.equal((await fetch(`${url}/`)).status, 200);
+
+    const denied = await fetch(`${url}/api/v1/sessions/summary`);
+    assert.equal(denied.status, 401);
+    assert.equal(denied.headers.get('www-authenticate'), 'Bearer');
+
+    const wrong = await fetch(`${url}/api/v1/sessions`, { headers: { Authorization: 'Bearer wrong' } });
+    assert.equal(wrong.status, 401);
+
+    const malformed = await fetch(`${url}/api/v1/sessions`, { headers: { Authorization: 'secret-token' } });
+    assert.equal(malformed.status, 401);
+
+    const posted = await fetch(`${url}/api/v1/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer secret-token' },
+      body: JSON.stringify(fixture)
+    });
+    assert.equal(posted.status, 201);
+
+    const summary = await (await fetch(`${url}/api/v1/sessions/summary`, {
+      headers: { Authorization: 'Bearer secret-token' }
+    })).json();
+    assert.equal(summary.sessions, 1);
+
+    const cleared = await fetch(`${url}/api/v1/sessions`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer secret-token' }
+    });
+    assert.equal(cleared.status, 200);
+  });
+});
+
+test('the request logger receives one line per request', async () => {
+  const lines = [];
+  await withServer({ store: new SessionStore({}), logger: (line) => lines.push(line) }, async (url) => {
+    await fetch(`${url}/health`);
+    await fetch(`${url}/nope`);
+    for (let attempt = 0; attempt < 50 && lines.length < 2; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  });
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^GET \/health 200 \d+\.\dms$/);
+  assert.match(lines[1], /^GET \/nope 404 \d+\.\dms$/);
 });
