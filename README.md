@@ -7,18 +7,20 @@
 
 > Nobody has to earn the ability to play by completing a rehabilitation exercise.
 
-## Current implementation (Milestone 1)
+## Current implementation (Milestone 2)
 
 - Native Kotlin + Jetpack Compose application with two modes and a game setup screen.
+- Playable in-app 2048-style diagnostic board that visibly counts swipes from real touch events.
+- Experimental on-device microphone tone detection (not word recognition) and CameraX/ML Kit face-yaw controls, explicitly enabled within the built-in test game.
 - User-enabled AccessibilityService and a floating manual in-game control panel.
 - Direction selection, one-off touch gesture dispatch and **STOP** control, restricted to a user-configured, foreground Android package.
 - Mode-aware session controller: prescribed prompt counting, uncertain-result rejection, skip, pause, timed rest and automatic free play after the limit.
 - Explainable capability-to-action mapping recommendation **using illustrative scores only**.
 - Pure Kotlin unit tests and a proposed CI build/test workflow.
 
-**Not yet implemented:** MediaPipe camera recognition, personalised gesture calibration, offline voice matching, cognitive recall, real capability assessment, automatic application of approved mappings, therapist storage, privacy-preserving session summaries, and actual physical-device validation. The in-game **Move / confirm** button represents manual confirmation, not successful AI inference.
+**Not yet implemented:** hand/eyebrow tracking, camera-based personal calibration, offline speech word recognition, cognitive recall, real assessed capability mapping, therapist storage, cross-app camera/microphone foreground services, and physical-device validation. The in-game **Move / confirm** button represents manual confirmation, not successful AI inference.
 
-## Getting started
+## Getting started\n\n**Start with the built-in test game.** From the home screen enable the SwarPlay accessibility service, choose Accessibility Mode, then tap **PLAY BUILT-IN TEST GAME**. Select a direction on the floating overlay and tap Move/confirm: the board should show the received swipe and increment its count. To test live sensors, separately tap **Enable sound cue** or **Enable head turns** on the test screen and grant the requested permission. Only the local built-in test game currently supports those sensors. See [physical-device test guide](docs/TESTING.md).\n
 
 1. Open this repository in Android Studio with JDK 17 and Android SDK 35.
 2. Sync Gradle (Gradle 8.9+ recommended), then run the `app` module on a physical Android device (API 26+).
