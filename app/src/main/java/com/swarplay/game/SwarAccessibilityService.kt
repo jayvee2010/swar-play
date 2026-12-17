@@ -1,0 +1,213 @@
+package com.swarplay.game
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.swarplay.core.*
+
+/**
+ * Explicitly user-enabled cross-app input bridge. No autonomous gameplay:
+ * the player selects a direction and explicitly confirms or skips a practice prompt.
+ * Recognition is not connected in this milestone.
+ */
+class SwarAccessibilityService : AccessibilityService() {
+    companion object {
+        @Volatile var active: SwarAccessibilityService? = null
+            private set
+    }
+
+    val session = SessionController()
+    private var allowedProfile: GameProfile? = null
+    private var foregroundPackage: String? = null
+    private var gestureInFlight = false
+    private var wm: WindowManager? = null
+    private var overlay: View? = null
+    private var status: TextView? = null
+    private var actionLabel: TextView? = null
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        active = this
+    }
+
+    fun begin(profile: GameProfile, mode: PlayMode, plan: RehabPlan?) {
+        stopControls()
+        allowedProfile = profile
+        session.start(mode, plan)
+        showOverlay()
+        refreshOverlay("Select a move. The game must be foreground.")
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            foregroundPackage = event.packageName?.toString()
+        }
+    }
+
+    override fun onInterrupt() = stopControls()
+
+    override fun onDestroy() {
+        stopControls()
+        active = null
+        super.onDestroy()
+    }
+
+    fun stopControls() {
+        session.stop()
+        allowedProfile = null
+        foregroundPackage = null
+        removeOverlay()
+    }
+
+    private fun showOverlay() {
+        removeOverlay()
+        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 8, 12, 8)
+            setBackgroundColor(0xF0222939.toInt())
+        }
+        status = TextView(this).apply {
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 12f
+            panel.addView(this)
+        }
+        actionLabel = TextView(this).apply {
+            setTextColor(0xFFD9F970.toInt())
+            textSize = 12f
+            panel.addView(this)
+        }
+        val directions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((label, action) in listOf(
+            "←" to GameAction.LEFT, "↑" to GameAction.UP,
+            "↓" to GameAction.DOWN, "→" to GameAction.RIGHT
+        )) {
+            directions.addView(controlButton(label) {
+                val chosen = session.choose(action)
+                refreshOverlay(if (chosen) "Selected ${action.name}." else "Wait for rest or resume.")
+            })
+        }
+        panel.addView(directions)
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        controls.addView(controlButton("Move / confirm") {
+            val action = if (session.state == SessionController.State.AWAITING_CUE)
+                session.confirm(RecognitionStatus.DETECTED) else session.accessibleMove()
+            dispatchApproved(action)
+        })
+        controls.addView(controlButton("Skip") {
+            dispatchApproved(session.skipAndMove())
+        })
+        panel.addView(controls)
+        val safety = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        safety.addView(controlButton("Pause / resume") {
+            if (session.state == SessionController.State.PAUSED) session.resume() else session.pause()
+            refreshOverlay("Practice state updated.")
+        })
+        safety.addView(controlButton("STOP") { stopControls() })
+        panel.addView(safety)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = 40
+        }
+        manager.addView(panel, params)
+        wm = manager
+        overlay = panel
+    }
+
+    private fun controlButton(label: String, click: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            textSize = 11f
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            setOnClickListener { click() }
+        }
+
+    private fun refreshOverlay(message: String) {
+        session.updateRest()
+        val timeRemaining = session.restUntilMillis?.let {
+            ((it - System.currentTimeMillis()).coerceAtLeast(0L) + 999) / 1000L
+        }
+        status?.text = when (session.state) {
+            SessionController.State.RESTING -> "Rest: ${timeRemaining ?: 0}s remaining"
+            SessionController.State.AWAITING_CUE -> "Practice cue pending (manual simulation)"
+            SessionController.State.FREE_PLAY -> "Free play — no exercises required"
+            SessionController.State.PAUSED -> "Paused — no moves sent"
+            SessionController.State.STOPPED -> "Stopped"
+            else -> message
+        }
+        actionLabel?.text = "Selected: ${session.pendingAction ?: "none"}  |  prompts: ${session.promptsUsed}"
+    }
+
+    /**
+     * Returns false unless the approved package is actually foreground.
+     * The overlay's button press alone is never sufficient authority.
+     */
+    private fun dispatchApproved(action: GameAction?) {
+        val profile = allowedProfile
+        if (action == null || profile == null ||
+            action !in profile.supportedActions || gestureInFlight ||
+            foregroundPackage != profile.packageName ||
+            session.state == SessionController.State.STOPPED ||
+            session.state == SessionController.State.PAUSED
+        ) {
+            refreshOverlay("Move rejected: check game and session.")
+            return
+        }
+        val dm = resources.displayMetrics
+        val width = dm.widthPixels.toFloat()
+        val height = dm.heightPixels.toFloat()
+        val points = when (action) {
+            GameAction.LEFT -> floatArrayOf(.72f, .55f, .28f, .55f)
+            GameAction.RIGHT -> floatArrayOf(.28f, .55f, .72f, .55f)
+            GameAction.UP -> floatArrayOf(.50f, .68f, .50f, .36f)
+            GameAction.DOWN -> floatArrayOf(.50f, .36f, .50f, .68f)
+        }
+        val path = Path().apply {
+            moveTo(points[0] * width, points[1] * height)
+            lineTo(points[2] * width, points[3] * height)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 220L))
+            .build()
+        gestureInFlight = true
+        val submitted = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                gestureInFlight = false
+                refreshOverlay("Swipe completed.")
+            }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                gestureInFlight = false
+                refreshOverlay("Swipe cancelled; retry with a new selection.")
+            }
+        }, null)
+        if (!submitted) gestureInFlight = false
+        refreshOverlay(if (submitted) "Swipe submitted." else "Android rejected gesture.")
+    }
+
+    private fun removeOverlay() {
+        val view = overlay
+        if (view != null) runCatching { wm?.removeView(view) }
+        overlay = null
+        wm = null
+        status = null
+        actionLabel = null
+    }
+}

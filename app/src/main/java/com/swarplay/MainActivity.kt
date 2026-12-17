@@ -1,0 +1,124 @@
+package com.swarplay
+
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.swarplay.core.*
+import com.swarplay.game.SwarAccessibilityService
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { MaterialTheme { HomeScreen() } }
+    }
+
+    @Composable
+    private fun HomeScreen() {
+        var mode by remember { mutableStateOf(PlayMode.ACCESSIBILITY) }
+        var packageName by remember { mutableStateOf("") }
+        var maxPrompts by remember { mutableStateOf("8") }
+        var message by remember { mutableStateOf("Enable the accessibility service to begin.") }
+        var cues by remember { mutableStateOf(setOf(Cue.EYEBROW, Cue.HUM)) }
+        var suggestions by remember { mutableStateOf(emptyList<Mapping>()) }
+        var approved by remember { mutableStateOf(false) }
+
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("SwarPlay", style = MaterialTheme.typography.headlineLarge)
+            Text("One engine. Two purposes.")
+            Text("Accessibility is always available. Rehabilitation is optional.")
+            HorizontalDivider()
+            Text("1 · Choose your experience", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { mode = PlayMode.ACCESSIBILITY }) { Text("Play Your Way") }
+                OutlinedButton(onClick = { mode = PlayMode.REHABILITATION }) { Text("Practise Through Play") }
+            }
+            Text("Current mode: ${mode.name}")
+            Text("2 · Capability assessment", style = MaterialTheme.typography.titleMedium)
+            Text("Sample cues only. These checkboxes are NOT sensor calibration or verified recognition.")
+            listOf(Cue.EYEBROW, Cue.HUM, Cue.HAND_OPEN, Cue.HEAD_LEFT).forEach { cue ->
+                Row {
+                    Checkbox(
+                        checked = cue in cues,
+                        onCheckedChange = { checked ->
+                            cues = if (checked) cues + cue else cues - cue
+                            approved = false
+                        }
+                    )
+                    Text(cue.name)
+                }
+            }
+            Button(onClick = {
+                suggestions = MappingRecommender.recommend(cues.map { cue ->
+                    Capability(cue, if (cue == Cue.HAND_OPEN) .72 else .93, if (cue == Cue.HAND_OPEN) .7 else .2, .1)
+                }, GameAction.entries)
+                approved = false
+            }) { Text("Preview recommended controls") }
+            suggestions.forEach { Text("${it.action}: ${it.cue}") }
+            if (suggestions.isNotEmpty()) {
+                Button(onClick = { approved = true }) { Text("Approve sample mapping") }
+            }
+            Text(if (approved) "Sample mapping approved; sensors are NOT connected." else "No sample mapping approved.")
+            HorizontalDivider()
+            Text("3 · Start an external game", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = packageName, onValueChange = { packageName = it.trim() },
+                label = { Text("Installed game's exact package ID") },
+                singleLine = true
+            )
+            OutlinedButton(onClick = {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }) { Text("Enable accessibility service") }
+            if (mode == PlayMode.REHABILITATION) {
+                OutlinedTextField(
+                    value = maxPrompts,
+                    onValueChange = { maxPrompts = it.filter(Char::isDigit) },
+                    label = { Text("Practice prompt limit") },
+                    singleLine = true
+                )
+                Text("DEMO ONLY: exercise confirmation uses a manual button; no clinical assessment.")
+            }
+            Button(onClick = {
+                val service = SwarAccessibilityService.active
+                val launch = packageManager.getLaunchIntentForPackage(packageName)
+                val limit = maxPrompts.toIntOrNull()
+                message = when {
+                    service == null -> "Enable the SwarPlay Accessibility Service first."
+                    packageName == applicationContext.packageName -> "Choose a separate game."
+                    launch == null -> "Could not find a launchable installed game package."
+                    mode == PlayMode.REHABILITATION && (limit == null || limit !in 1..100) ->
+                        "Choose a prompt limit between 1 and 100."
+                    else -> {
+                        val profile = GameProfile(packageName, "Selected game")
+                        val plan = if (mode == PlayMode.REHABILITATION)
+                            RehabPlan(Cue.HAND_OPEN, limit!!, 4, 30) else null
+                        service.begin(profile, mode, plan)
+                        startActivity(launch)
+                        "Session started. Use the floating control panel in the game."
+                    }
+                }
+            }) { Text("Launch game with SwarPlay") }
+            OutlinedButton(onClick = {
+                SwarAccessibilityService.active?.stopControls()
+                message = "Controls stopped."
+            }) { Text("STOP all controls") }
+            Text(message)
+            HorizontalDivider()
+            Text("MVP status", style = MaterialTheme.typography.titleMedium)
+            Text("Working foundation: manual overlay → session policy → Android gestures.")
+            Text("Not built yet: camera/voice AI, calibration, automatic mapping activation, persistence or clinical tracking.")
+            Text("Privacy: this version does not access camera or microphone.")
+        }
+    }
+}

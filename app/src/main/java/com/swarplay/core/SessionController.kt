@@ -1,0 +1,108 @@
+package com.swarplay.core
+
+/**
+ * Single source of truth. Recognition NEVER dispatches Android gestures directly.
+ * A prompt is counted when issued (including uncertain and skipped attempts).
+ * Rest is timed, not a manual bypass, and stop always clears pending work.
+ */
+class SessionController(private val clockMillis: () -> Long = System::currentTimeMillis) {
+    enum class State { STOPPED, READY, AWAITING_CUE, RESTING, FREE_PLAY, PAUSED }
+
+    var state = State.STOPPED
+        private set
+    var promptsUsed = 0
+        private set
+    var approvedMoves = 0
+        private set
+    var pendingAction: GameAction? = null
+        private set
+    var restUntilMillis: Long? = null
+        private set
+    var mode = PlayMode.ACCESSIBILITY
+        private set
+    private var plan: RehabPlan? = null
+    private var previousState = State.READY
+
+    fun start(playMode: PlayMode, rehabPlan: RehabPlan? = null) {
+        require(playMode != PlayMode.REHABILITATION || rehabPlan != null)
+        mode = playMode
+        plan = rehabPlan
+        promptsUsed = 0
+        approvedMoves = 0
+        pendingAction = null
+        restUntilMillis = null
+        state = State.READY
+    }
+
+    fun choose(action: GameAction): Boolean {
+        updateRest()
+        if (state != State.READY && state != State.FREE_PLAY) return false
+        pendingAction = action
+        if (mode == PlayMode.REHABILITATION && state == State.READY) {
+            val p = requireNotNull(plan)
+            if (promptsUsed >= p.promptLimit) {
+                state = State.FREE_PLAY
+            } else {
+                promptsUsed++
+                state = State.AWAITING_CUE
+            }
+        }
+        return true
+    }
+
+    fun confirm(status: RecognitionStatus): GameAction? {
+        if (state != State.AWAITING_CUE || status == RecognitionStatus.UNCERTAIN) return null
+        val action = pendingAction ?: return null
+        pendingAction = null
+        approvedMoves++
+        val p = requireNotNull(plan)
+        state = when {
+            promptsUsed >= p.promptLimit -> State.FREE_PLAY
+            p.restEvery > 0 && promptsUsed % p.restEvery == 0 && p.restSeconds > 0 -> {
+                restUntilMillis = clockMillis() + p.restSeconds * 1000L
+                State.RESTING
+            }
+            else -> State.READY
+        }
+        return action
+    }
+
+    fun skipAndMove(): GameAction? = confirm(RecognitionStatus.SKIPPED)
+
+    fun accessibleMove(): GameAction? {
+        updateRest()
+        if (state != State.READY && state != State.FREE_PLAY) return null
+        val action = pendingAction ?: return null
+        pendingAction = null
+        approvedMoves++
+        return action
+    }
+
+    fun pause() {
+        if (state == State.STOPPED || state == State.PAUSED) return
+        previousState = state
+        pendingAction = null
+        // A pending practice prompt was already counted and cannot be silently retried.
+        if (previousState == State.AWAITING_CUE) previousState = State.READY
+        state = State.PAUSED
+    }
+
+    fun resume() {
+        if (state != State.PAUSED) return
+        state = previousState
+        updateRest()
+    }
+
+    fun updateRest() {
+        if (state == State.RESTING && clockMillis() >= (restUntilMillis ?: Long.MAX_VALUE)) {
+            restUntilMillis = null
+            state = State.READY
+        }
+    }
+
+    fun stop() {
+        state = State.STOPPED
+        pendingAction = null
+        restUntilMillis = null
+    }
+}
