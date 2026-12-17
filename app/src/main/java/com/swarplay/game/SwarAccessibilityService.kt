@@ -30,6 +30,11 @@ class SwarAccessibilityService : AccessibilityService() {
     private var foregroundPackage: String? = null
     private var gestureInFlight = false
     private var demoBoardRegion: Rect? = null
+    private var stopListener: (() -> Unit)? = null
+
+    fun setDemoStopListener(listener: (() -> Unit)?) {
+        stopListener = listener
+    }
     private var wm: WindowManager? = null
     private var overlay: View? = null
     private var status: TextView? = null
@@ -66,6 +71,7 @@ class SwarAccessibilityService : AccessibilityService() {
     fun stopControls() {
         savePracticeSummary()
         session.stop()
+        stopListener?.invoke()
         allowedProfile = null
         demoBoardRegion = null
         foregroundPackage = null
