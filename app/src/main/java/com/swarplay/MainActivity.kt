@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.swarplay.core.*
+import com.swarplay.data.BackendUploader
 import com.swarplay.data.SessionSummaryStore
 import com.swarplay.game.SwarAccessibilityService
 
@@ -37,6 +38,9 @@ class MainActivity : ComponentActivity() {
         var suggestions by remember { mutableStateOf(emptyList<Mapping>()) }
         var approved by remember { mutableStateOf(false) }
         var historyText by remember { mutableStateOf("No completed sessions yet.") }
+        var backendUrl by remember { mutableStateOf("") }
+        var backendToken by remember { mutableStateOf("") }
+        var backendText by remember { mutableStateOf("No upload attempted.") }
 
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -190,6 +194,43 @@ class MainActivity : ComponentActivity() {
                 }) { Text("Export JSON") }
             }
             Text(historyText)
+            HorizontalDivider()
+            Text("Backend sync (optional)", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Sends the same aggregate-only export document to your own SwarPlay backend. " +
+                    "Nothing leaves the phone unless you tap the button."
+            )
+            OutlinedTextField(
+                value = backendUrl,
+                onValueChange = { backendUrl = it.trim() },
+                label = { Text("Backend URL, e.g. http://10.0.2.2:8787") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = backendToken,
+                onValueChange = { backendToken = it.trim() },
+                label = { Text("Backend token (optional)") },
+                singleLine = true
+            )
+            OutlinedButton(onClick = {
+                val target = UploadTarget.parse(backendUrl, backendToken)
+                if (target == null) {
+                    backendText = "Enter a backend URL starting with http:// or https://."
+                } else {
+                    val history = SessionSummaryStore(this@MainActivity).history()
+                    if (history.isEmpty()) {
+                        backendText = "No completed sessions to upload."
+                    } else {
+                        backendText = "Uploading ${history.size} session(s)..."
+                        val payload = history.exportJson()
+                        Thread {
+                            val outcome = BackendUploader().upload(target, payload)
+                            runOnUiThread { backendText = outcome.message }
+                        }.start()
+                    }
+                }
+            }) { Text("Upload history to backend") }
+            Text(backendText)
             Text("MVP status", style = MaterialTheme.typography.titleMedium)
             Text("Working foundation: manual overlay → session policy → Android gestures.")
             Text("Experimental sensors work only with the built-in demo game. Cognitive recall is interactive. Hand exercise recognition, personalised vocal-word recognition, mapping activation and clinical tracking remain in development.")
