@@ -14,6 +14,12 @@ class SessionController(private val clockMillis: () -> Long = System::currentTim
         private set
     var approvedMoves = 0
         private set
+    var confirmedPracticeCues = 0
+        private set
+    var skippedPracticeCues = 0
+        private set
+    var uncertainPracticeCues = 0
+        private set
     var pendingAction: GameAction? = null
         private set
     var restUntilMillis: Long? = null
@@ -30,6 +36,9 @@ class SessionController(private val clockMillis: () -> Long = System::currentTim
         plan = rehabPlan
         promptsUsed = 0
         approvedMoves = 0
+        confirmedPracticeCues = 0
+        skippedPracticeCues = 0
+        uncertainPracticeCues = 0
         pendingAction = null
         restUntilMillis = null
         state = State.READY
@@ -52,10 +61,16 @@ class SessionController(private val clockMillis: () -> Long = System::currentTim
     }
 
     fun confirm(status: RecognitionStatus): GameAction? {
-        if (state != State.AWAITING_CUE || status == RecognitionStatus.UNCERTAIN) return null
+        if (state != State.AWAITING_CUE) return null
+        if (status == RecognitionStatus.UNCERTAIN) {
+            uncertainPracticeCues++
+            return null
+        }
         val action = pendingAction ?: return null
         pendingAction = null
         approvedMoves++
+        if (status == RecognitionStatus.DETECTED) confirmedPracticeCues++
+        if (status == RecognitionStatus.SKIPPED) skippedPracticeCues++
         val p = requireNotNull(plan)
         state = when {
             promptsUsed >= p.promptLimit -> State.FREE_PLAY
