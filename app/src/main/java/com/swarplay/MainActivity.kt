@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.swarplay.core.*
 import com.swarplay.data.BackendUploader
+import com.swarplay.data.RehabPlanStore
 import com.swarplay.data.SessionSummaryStore
 import com.swarplay.game.SwarAccessibilityService
 
@@ -32,10 +33,13 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun HomeScreen() {
+        val restoredPlan = remember { RehabPlanStore(this@MainActivity).load() }
         var mode by remember { mutableStateOf(PlayMode.ACCESSIBILITY) }
         var packageName by remember { mutableStateOf("") }
-        var maxPrompts by remember { mutableStateOf("8") }
-        var practiceExercise by remember { mutableStateOf(Cue.RECALL) }
+        var maxPrompts by remember { mutableStateOf(restoredPlan.promptLimit.toString()) }
+        var restEvery by remember { mutableStateOf(restoredPlan.restEvery.toString()) }
+        var restSeconds by remember { mutableStateOf(restoredPlan.restSeconds.toString()) }
+        var practiceExercise by remember { mutableStateOf(restoredPlan.exercise) }
         var message by remember { mutableStateOf("Enable the accessibility service to begin.") }
         var cues by remember { mutableStateOf(setOf(Cue.EYEBROW, Cue.HUM)) }
         var suggestions by remember { mutableStateOf(emptyList<Mapping>()) }
@@ -100,9 +104,20 @@ class MainActivity : ComponentActivity() {
                 if (bridge == null) {
                     message = "Enable SwarPlay in Android Accessibility settings first."
                 } else {
-                    val limit = maxPrompts.toIntOrNull() ?: 8
-                    val plan = if (mode == PlayMode.REHABILITATION)
-                        RehabPlan(practiceExercise, limit.coerceIn(1,100), 4, 10) else null
+                    val limit = (maxPrompts.toIntOrNull() ?: RehabPlanJson.DEFAULT.promptLimit)
+                        .coerceIn(RehabPlanJson.PROMPT_LIMIT_RANGE)
+                    val plan = if (mode == PlayMode.REHABILITATION) {
+                        val remembered = RehabPlan(
+                            practiceExercise,
+                            promptLimit = limit,
+                            restEvery = (restEvery.toIntOrNull() ?: RehabPlanJson.DEFAULT.restEvery)
+                                .coerceIn(RehabPlanJson.REST_EVERY_RANGE),
+                            restSeconds = (restSeconds.toIntOrNull() ?: RehabPlanJson.DEFAULT.restSeconds)
+                                .coerceIn(RehabPlanJson.REST_SECONDS_RANGE)
+                        )
+                        RehabPlanStore(this@MainActivity).save(remembered)
+                        remembered
+                    } else null
                     bridge.begin(GameProfile(applicationContext.packageName, "SwarPlay test board"), mode, plan)
                     startActivity(Intent(this@MainActivity, DemoGameActivity::class.java))
                     message = "Test board launched. Use overlay arrows then Move/confirm."
@@ -122,25 +137,51 @@ class MainActivity : ComponentActivity() {
                 OutlinedTextField(
                     value = maxPrompts,
                     onValueChange = { maxPrompts = it.filter(Char::isDigit) },
-                    label = { Text("Practice prompt limit") },
+                    label = { Text("Practice prompt limit (1-100)") },
                     singleLine = true
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = restEvery,
+                        onValueChange = { restEvery = it.filter(Char::isDigit) },
+                        label = { Text("Rest every N prompts (0 = off)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = restSeconds,
+                        onValueChange = { restSeconds = it.filter(Char::isDigit) },
+                        label = { Text("Rest seconds") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Text("Practice settings are remembered on this device only; no personal data is stored.")
                 Text("DEMO ONLY: exercise confirmation uses a manual button; no clinical assessment.")
             }
             Button(onClick = {
                 val service = SwarAccessibilityService.active
                 val launch = packageManager.getLaunchIntentForPackage(packageName)
                 val limit = maxPrompts.toIntOrNull()
+                val cadence = restEvery.toIntOrNull()
+                val rest = restSeconds.toIntOrNull()
                 message = when {
                     service == null -> "Enable the SwarPlay Accessibility Service first."
                     packageName == applicationContext.packageName -> "Choose a separate game."
                     launch == null -> "Could not find a launchable installed game package."
-                    mode == PlayMode.REHABILITATION && (limit == null || limit !in 1..100) ->
+                    mode == PlayMode.REHABILITATION && (limit == null || limit !in RehabPlanJson.PROMPT_LIMIT_RANGE) ->
                         "Choose a prompt limit between 1 and 100."
+                    mode == PlayMode.REHABILITATION && (cadence == null || cadence !in RehabPlanJson.REST_EVERY_RANGE) ->
+                        "Choose rest cadence between 0 and 100 prompts (0 = no rest)."
+                    mode == PlayMode.REHABILITATION && (rest == null || rest !in RehabPlanJson.REST_SECONDS_RANGE) ->
+                        "Choose rest between 0 and 600 seconds."
                     else -> {
                         val profile = GameProfile(packageName, "Selected game")
-                        val plan = if (mode == PlayMode.REHABILITATION)
-                            RehabPlan(practiceExercise, limit!!, 4, 30) else null
+                        val plan = if (mode == PlayMode.REHABILITATION) {
+                            RehabPlan(practiceExercise, limit!!, cadence!!, rest!!).also {
+                                RehabPlanStore(this@MainActivity).save(it)
+                            }
+                        } else null
                         service.begin(profile, mode, plan)
                         startActivity(launch)
                         "Session started. Use the floating control panel in the game."
