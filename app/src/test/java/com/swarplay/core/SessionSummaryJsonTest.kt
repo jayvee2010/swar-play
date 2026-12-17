@@ -13,14 +13,15 @@ class SessionSummaryJsonTest {
         id = "s1", mode = PlayMode.REHABILITATION,
         startedAtMillis = 1_000L, endedAtMillis = 4_000L,
         promptsUsed = 3, confirmedPracticeCues = 2,
-        skippedPracticeCues = 1, uncertainPracticeCues = 0, approvedMoves = 4
+        skippedPracticeCues = 1, uncertainPracticeCues = 0, approvedMoves = 4,
+        completedMoves = 3, cancelledMoves = 1
     )
 
     private val expectedDocument =
-        """{"schema":"swarplay.session-history","version":1,"exported_at":1765000000000,""" +
+        """{"schema":"swarplay.session-history","version":2,"exported_at":1765000000000,""" +
             """"sessions":[{"id":"s1","mode":"REHABILITATION","started_at":1000,"ended_at":4000,""" +
             """"prompts_used":3,"confirmed_cues":2,"skipped_cues":1,"uncertain_cues":0,""" +
-            """"approved_moves":4}]}"""
+            """"approved_moves":4,"completed_moves":3,"cancelled_moves":1}]}"""
 
     @Test fun writesTheVersionedContractDocument() {
         assertEquals(expectedDocument, SessionSummaryJson.write(listOf(sample), 1_765_000_000_000L))
@@ -33,7 +34,7 @@ class SessionSummaryJsonTest {
 
     @Test fun readsAnEmptyHistory() {
         val document = SessionSummaryJson.write(emptyList(), 1L)
-        assertEquals("""{"schema":"swarplay.session-history","version":1,"exported_at":1,"sessions":[]}""", document)
+        assertEquals("""{"schema":"swarplay.session-history","version":2,"exported_at":1,"sessions":[]}""", document)
         assertEquals(emptyList<SessionSummary>(), SessionSummaryJson.read(document))
     }
 
@@ -57,7 +58,7 @@ class SessionSummaryJsonTest {
 
     @Test fun ignoresUnknownTopLevelKeysForForwardCompatibility() {
         val document = expectedDocument
-            .replace("\"version\":1,", "\"version\":1,\"future_field\":{\"a\":1},")
+            .replace("\"version\":2,", "\"version\":2,\"future_field\":{\"a\":1},")
         assertEquals(listOf(sample), SessionSummaryJson.read(document))
     }
 
@@ -74,7 +75,20 @@ class SessionSummaryJsonTest {
     }
 
     @Test fun rejectsUnsupportedVersion() {
-        assertRejected(expectedDocument.replace("\"version\":1", "\"version\":2"))
+        assertRejected(expectedDocument.replace("\"version\":2", "\"version\":3"))
+    }
+
+    @Test fun rejectsVersionOneDocumentsInsteadOfGuessingOutcomes() {
+        assertRejected(expectedDocument.replace("\"version\":2", "\"version\":1"))
+    }
+
+    @Test fun rejectsOutcomeCountersThatExceedApprovedMoves() {
+        assertRejected(
+            expectedDocument.replace(
+                "\"completed_moves\":3,\"cancelled_moves\":1",
+                "\"completed_moves\":4,\"cancelled_moves\":1"
+            )
+        )
     }
 
     @Test fun rejectsUnknownMode() {
@@ -90,7 +104,7 @@ class SessionSummaryJsonTest {
     }
 
     @Test fun rejectsMalformedJson() {
-        assertRejected("""{"schema":"swarplay.session-history","version":1,"sessions":[}""")
+        assertRejected("""{"schema":"swarplay.session-history","version":2,"sessions":[}""")
     }
 
     @Test fun rejectsNonObjectDocuments() {

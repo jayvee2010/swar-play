@@ -8,6 +8,10 @@ import java.util.UUID
  * Deliberately excluded, matching the product invariant that raw recordings are never
  * persisted: foreground package name, per-prompt event log, capability scores,
  * microphone samples and camera frames.
+ *
+ * [approvedMoves] counts moves the session policy approved for dispatch; [completedMoves] and
+ * [cancelledMoves] are the reconciled dispatch outcomes, so their sum never exceeds
+ * [approvedMoves] (a gesture still in flight when the session stopped has no outcome).
  */
 data class SessionSummary(
     val id: String,
@@ -18,7 +22,9 @@ data class SessionSummary(
     val confirmedPracticeCues: Int,
     val skippedPracticeCues: Int,
     val uncertainPracticeCues: Int,
-    val approvedMoves: Int
+    val approvedMoves: Int,
+    val completedMoves: Int = 0,
+    val cancelledMoves: Int = 0
 ) {
     init {
         require(id.isNotBlank()) { "session id must not be blank" }
@@ -29,6 +35,12 @@ data class SessionSummary(
         }
         require(uncertainPracticeCues >= 0 && approvedMoves >= 0) {
             "cue and move counters must not be negative"
+        }
+        require(completedMoves >= 0 && cancelledMoves >= 0) {
+            "gesture outcome counters must not be negative"
+        }
+        require(completedMoves.toLong() + cancelledMoves <= approvedMoves) {
+            "completed and cancelled moves must not exceed approved moves"
         }
     }
 
@@ -51,7 +63,9 @@ data class SessionSummary(
             confirmedPracticeCues = session.confirmedPracticeCues,
             skippedPracticeCues = session.skippedPracticeCues,
             uncertainPracticeCues = session.uncertainPracticeCues,
-            approvedMoves = session.approvedMoves
+            approvedMoves = session.approvedMoves,
+            completedMoves = session.completedMoves,
+            cancelledMoves = session.cancelledMoves
         )
     }
 }
@@ -64,5 +78,7 @@ data class SessionTotals(
     val skippedPracticeCues: Int,
     val uncertainPracticeCues: Int,
     val approvedMoves: Int,
+    val completedMoves: Int,
+    val cancelledMoves: Int,
     val totalDurationMillis: Long
 )

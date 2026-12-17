@@ -172,6 +172,7 @@ class MainActivity : ComponentActivity() {
                             append("${totals.skippedPracticeCues} skipped · ")
                             append("${totals.uncertainPracticeCues} uncertain · ")
                             append("${totals.approvedMoves} moves · ")
+                            append("${totals.completedMoves} sent · ${totals.cancelledMoves} failed · ")
                             append("${totals.totalDurationMillis / 1000}s total play time. ")
                             if (latest != null) {
                                 append("Latest: ${latest.mode.name} ending ${formatTimestamp(latest.endedAtMillis)}. ")

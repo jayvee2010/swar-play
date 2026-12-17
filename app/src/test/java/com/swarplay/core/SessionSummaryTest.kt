@@ -22,8 +22,10 @@ class SessionSummaryTest {
         assertNull(session.confirm(RecognitionStatus.UNCERTAIN))
         // An uncertain cue leaves the same prompt pending; it must be resolved before the next one.
         assertEquals(GameAction.LEFT, session.confirm(RecognitionStatus.DETECTED))
+        assertTrue(session.reportGestureCompleted())
         session.choose(GameAction.UP)
         assertEquals(GameAction.UP, session.skipAndMove())
+        assertTrue(session.reportGestureCancelled())
         now = 9_000L
         session.stop()
 
@@ -37,6 +39,41 @@ class SessionSummaryTest {
         assertEquals(1, summary.skippedPracticeCues)
         assertEquals(1, summary.uncertainPracticeCues)
         assertEquals(2, summary.approvedMoves)
+        assertEquals(1, summary.completedMoves)
+        assertEquals(1, summary.cancelledMoves)
+    }
+
+    @Test fun rejectsOutcomeCountersExceedingApprovedMoves() {
+        assertThrows {
+            SessionSummary(
+                id = "a", mode = PlayMode.ACCESSIBILITY,
+                startedAtMillis = 0L, endedAtMillis = 0L,
+                promptsUsed = 0, confirmedPracticeCues = 0,
+                skippedPracticeCues = 0, uncertainPracticeCues = 0, approvedMoves = 2,
+                completedMoves = 2, cancelledMoves = 1
+            )
+        }
+    }
+
+    @Test fun rejectsNegativeOutcomeCounters() {
+        assertThrows {
+            SessionSummary(
+                id = "a", mode = PlayMode.ACCESSIBILITY,
+                startedAtMillis = 0L, endedAtMillis = 0L,
+                promptsUsed = 0, confirmedPracticeCues = 0,
+                skippedPracticeCues = 0, uncertainPracticeCues = 0, approvedMoves = 2,
+                completedMoves = -1, cancelledMoves = 0
+            )
+        }
+        assertThrows {
+            SessionSummary(
+                id = "a", mode = PlayMode.ACCESSIBILITY,
+                startedAtMillis = 0L, endedAtMillis = 0L,
+                promptsUsed = 0, confirmedPracticeCues = 0,
+                skippedPracticeCues = 0, uncertainPracticeCues = 0, approvedMoves = 2,
+                completedMoves = 0, cancelledMoves = -1
+            )
+        }
     }
 
     @Test fun rejectsEndBeforeStart() {

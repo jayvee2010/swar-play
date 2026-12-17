@@ -45,6 +45,8 @@ class SessionHistory(private val maxEntries: Int = MAX_ENTRIES) {
         skippedPracticeCues = items.sumOf { it.skippedPracticeCues },
         uncertainPracticeCues = items.sumOf { it.uncertainPracticeCues },
         approvedMoves = items.sumOf { it.approvedMoves },
+        completedMoves = items.sumOf { it.completedMoves },
+        cancelledMoves = items.sumOf { it.cancelledMoves },
         totalDurationMillis = items.sumOf { it.durationMillis }
     )
 

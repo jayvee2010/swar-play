@@ -7,19 +7,23 @@ package com.swarplay.core
  * stays free of Android APIs, so the exact same document can be produced on the device and
  * consumed by the standalone service in `backend/`.
  *
- * Document shape (schema `swarplay.session-history`, version 1):
- * `{"schema":"...","version":1,"exported_at":0,"sessions":[{...}]}`
+ * Document shape (schema `swarplay.session-history`, version 2):
+ * `{"schema":"...","version":2,"exported_at":0,"sessions":[{...}]}`
+ *
+ * Version 2 adds the reconciled gesture outcomes `completed_moves` and `cancelled_moves`.
+ * Older documents are rejected rather than guessed at.
  *
  * Unknown top-level keys are ignored for forward compatibility; unknown session keys are
  * rejected so a mismatched client fails loudly instead of silently losing data.
  */
 object SessionSummaryJson {
     const val SCHEMA = "swarplay.session-history"
-    const val VERSION = 1
+    const val VERSION = 2
 
     private val SESSION_FIELDS = setOf(
         "id", "mode", "started_at", "ended_at", "prompts_used",
-        "confirmed_cues", "skipped_cues", "uncertain_cues", "approved_moves"
+        "confirmed_cues", "skipped_cues", "uncertain_cues", "approved_moves",
+        "completed_moves", "cancelled_moves"
     )
 
     fun write(
@@ -43,6 +47,8 @@ object SessionSummaryJson {
             append(",\"skipped_cues\":").append(session.skippedPracticeCues)
             append(",\"uncertain_cues\":").append(session.uncertainPracticeCues)
             append(",\"approved_moves\":").append(session.approvedMoves)
+            append(",\"completed_moves\":").append(session.completedMoves)
+            append(",\"cancelled_moves\":").append(session.cancelledMoves)
             append('}')
         }
         append("]}")
@@ -83,7 +89,9 @@ object SessionSummaryJson {
                 confirmedPracticeCues = fields.int("confirmed_cues"),
                 skippedPracticeCues = fields.int("skipped_cues"),
                 uncertainPracticeCues = fields.int("uncertain_cues"),
-                approvedMoves = fields.int("approved_moves")
+                approvedMoves = fields.int("approved_moves"),
+                completedMoves = fields.int("completed_moves"),
+                cancelledMoves = fields.int("cancelled_moves")
             )
         } catch (e: IllegalArgumentException) {
             fail(e.message ?: "invalid session entry")

@@ -13,11 +13,14 @@ class SessionHistoryTest {
         confirmed: Int = 0,
         skipped: Int = 0,
         uncertain: Int = 0,
-        moves: Int = 0
+        moves: Int = 0,
+        completed: Int = 0,
+        cancelled: Int = 0
     ) = SessionSummary(
         id = id, mode = mode, startedAtMillis = start, endedAtMillis = end,
         promptsUsed = prompts, confirmedPracticeCues = confirmed,
-        skippedPracticeCues = skipped, uncertainPracticeCues = uncertain, approvedMoves = moves
+        skippedPracticeCues = skipped, uncertainPracticeCues = uncertain, approvedMoves = moves,
+        completedMoves = completed, cancelledMoves = cancelled
     )
 
     @Test fun recordsSessionsInOrder() {
@@ -50,10 +53,11 @@ class SessionHistoryTest {
         val history = SessionHistory()
         history.record(
             summary("a", mode = PlayMode.REHABILITATION, start = 0L, end = 2_000L,
-                prompts = 3, confirmed = 2, skipped = 1, uncertain = 1, moves = 3)
+                prompts = 3, confirmed = 2, skipped = 1, uncertain = 1, moves = 3,
+                completed = 2, cancelled = 1)
         )
         history.record(
-            summary("b", start = 10_000L, end = 11_500L, moves = 4)
+            summary("b", start = 10_000L, end = 11_500L, moves = 4, completed = 4, cancelled = 0)
         )
 
         val totals = history.totals()
@@ -63,6 +67,8 @@ class SessionHistoryTest {
         assertEquals(1, totals.skippedPracticeCues)
         assertEquals(1, totals.uncertainPracticeCues)
         assertEquals(7, totals.approvedMoves)
+        assertEquals(6, totals.completedMoves)
+        assertEquals(1, totals.cancelledMoves)
         assertEquals(3_500L, totals.totalDurationMillis)
     }
 
@@ -78,8 +84,8 @@ class SessionHistoryTest {
 
     @Test fun exportAndLoadRoundTripRestoresEverySession() {
         val history = SessionHistory()
-        history.record(summary("a", mode = PlayMode.REHABILITATION, prompts = 2, moves = 2))
-        history.record(summary("b", uncertain = 1, moves = 1))
+        history.record(summary("a", mode = PlayMode.REHABILITATION, prompts = 2, moves = 2, completed = 1, cancelled = 1))
+        history.record(summary("b", uncertain = 1, moves = 1, completed = 1))
 
         val restored = SessionHistory()
         assertEquals(2, restored.loadJson(history.exportJson(exportedAtMillis = 7L)))

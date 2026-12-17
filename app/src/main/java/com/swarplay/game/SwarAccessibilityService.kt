@@ -184,7 +184,9 @@ class SwarAccessibilityService : AccessibilityService() {
             SessionController.State.STOPPED -> "Stopped"
             else -> message
         }
-        actionLabel?.text = "Selected: ${session.pendingAction ?: "none"}  |  prompts: ${session.promptsUsed}"
+        actionLabel?.text = "Selected: ${session.pendingAction ?: "none"}  |  " +
+            "prompts: ${session.promptsUsed}  |  sent: ${session.completedMoves}  " +
+            "failed: ${session.cancelledMoves}"
     }
 
     /** Board bounds are supplied by its actual Android view layout. */
@@ -228,15 +230,23 @@ class SwarAccessibilityService : AccessibilityService() {
     /**
      * Returns false unless the approved package is actually foreground.
      * The overlay's button press alone is never sufficient authority.
+     *
+     * Every non-null [action] here was already counted in `approvedMoves` by the session
+     * policy, so every rejection records a cancelled outcome; that keeps
+     * `approvedMoves >= completedMoves + cancelledMoves` without ever double-counting.
      */
     private fun dispatchApproved(action: GameAction?): Boolean {
         val profile = allowedProfile
-        if (action == null || profile == null ||
-            action !in profile.supportedActions || gestureInFlight ||
+        if (action == null) {
+            refreshOverlay("Move rejected: check game and session.")
+            return false
+        }
+        if (profile == null || action !in profile.supportedActions || gestureInFlight ||
             foregroundPackage != profile.packageName ||
             session.state == SessionController.State.STOPPED ||
             session.state == SessionController.State.PAUSED
         ) {
+            session.reportGestureCancelled()
             refreshOverlay("Move rejected: check game and session.")
             return false
         }
@@ -263,15 +273,21 @@ class SwarAccessibilityService : AccessibilityService() {
         val submitted = dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
                 gestureInFlight = false
+                session.reportGestureCompleted()
                 refreshOverlay("Swipe completed.")
             }
 
             override fun onCancelled(gestureDescription: GestureDescription?) {
                 gestureInFlight = false
+                session.reportGestureCancelled()
                 refreshOverlay("Swipe cancelled; retry with a new selection.")
             }
         }, null)
-        if (!submitted) gestureInFlight = false
+        if (!submitted) {
+            gestureInFlight = false
+            // Android refused the gesture outright, so no callback will ever arrive for it.
+            session.reportGestureCancelled()
+        }
         refreshOverlay(if (submitted) "Swipe submitted." else "Android rejected gesture.")
         return submitted
     }
