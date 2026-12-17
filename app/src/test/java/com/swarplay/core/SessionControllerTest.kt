@@ -58,4 +58,21 @@ class SessionControllerTest {
         assertFalse(c.choose(GameAction.UP))
         assertNull(c.confirm(RecognitionStatus.DETECTED))
     }
+
+    @Test fun countsConfirmedSkippedAndUncertainWithoutCountingAsClinicalOutcomes() {
+        val c = SessionController()
+        c.start(PlayMode.REHABILITATION, RehabPlan(Cue.RECALL, 3, 0, 0))
+        assertTrue(c.choose(GameAction.LEFT))
+        assertNull(c.confirm(RecognitionStatus.UNCERTAIN))
+        assertEquals(1, c.promptsUsed)
+        assertEquals(1, c.uncertainPracticeCues)
+        assertEquals(GameAction.LEFT, c.confirm(RecognitionStatus.DETECTED))
+        assertEquals(1, c.confirmedPracticeCues)
+        assertTrue(c.choose(GameAction.DOWN))
+        assertEquals(GameAction.DOWN, c.skipAndMove())
+        assertEquals(1, c.skippedPracticeCues)
+        assertEquals(2, c.approvedMoves)
+        c.stop()
+        assertEquals(2, c.promptsUsed)
+    }
 }
