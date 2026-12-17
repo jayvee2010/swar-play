@@ -64,11 +64,27 @@ class SwarAccessibilityService : AccessibilityService() {
     }
 
     fun stopControls() {
+        savePracticeSummary()
         session.stop()
         allowedProfile = null
         demoBoardRegion = null
         foregroundPackage = null
         removeOverlay()
+    }
+
+    /** Locally stored aggregate practice events, not exercise-quality measurements. */
+    private fun savePracticeSummary() {
+        if (session.state == SessionController.State.STOPPED ||
+            (session.promptsUsed == 0 && session.approvedMoves == 0)) return
+        getSharedPreferences("swarplay_local_summary", MODE_PRIVATE).edit()
+            .putString("mode", session.mode.name)
+            .putInt("prompts", session.promptsUsed)
+            .putInt("confirmed", session.confirmedPracticeCues)
+            .putInt("skipped", session.skippedPracticeCues)
+            .putInt("uncertain", session.uncertainPracticeCues)
+            .putInt("attempted_moves", session.approvedMoves)
+            .putLong("ended_at", System.currentTimeMillis())
+            .apply()
     }
 
     private fun showOverlay() {
