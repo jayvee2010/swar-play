@@ -49,20 +49,26 @@ only, never a package name, a per-prompt event log, or raw audio and video. The 
 offers **Show session history** (totals plus the latest session) and **Export JSON**, which
 shares the exact versioned document the backend accepts.
 
+The same screen has an optional **Backend sync** section: enter a backend URL (and token, if
+one is configured) and tap **Upload history to backend**. Nothing leaves the phone unless that
+button is tapped, and the `INTERNET` permission is used for nothing else.
+
 ```bash
 cd backend
-npm test        # schema, HTTP and persistence tests (Node 18+, zero dependencies)
-npm start       # http://127.0.0.1:8787
+npm test        # schema, HTTP, auth and persistence tests (Node 18+, zero dependencies)
+npm start       # http://127.0.0.1:8787 — open http://127.0.0.1:8787/ for the dashboard
 ```
 
-POST the exported document to `/api/v1/sessions`, then read `/api/v1/sessions/summary` for
-totals across every stored session. Uploads are idempotent by session id, and anything that
-breaks the schema is rejected with `400` without being stored. See
-[backend/README.md](backend/README.md) for the API reference and the shared schema.
+Endpoints: `GET /health`, `GET /api/v1/sessions?limit=&mode=&since=&until=`,
+`GET /api/v1/sessions/summary`, `POST /api/v1/sessions`, `DELETE /api/v1/sessions`, plus a
+small browser dashboard at `/` showing totals, per-mode breakdown and recent sessions. Uploads
+are idempotent by session id, and anything that breaks the schema is rejected with `400`
+without being stored. Set `SWARPLAY_API_TOKEN` to require `Authorization: Bearer <token>` on
+every `/api/v1/*` route. See [backend/README.md](backend/README.md) for the API reference and
+the shared schema.
 
-The backend is a local/trusted-network prototype: it binds to `127.0.0.1`, has no
-authentication and no TLS, and must not be exposed publicly as-is. The counts it returns are
-engineering logs, not medical results.
+The backend is a local/trusted-network prototype: it binds to `127.0.0.1`, has no TLS, and must
+not be exposed publicly as-is. The counts it returns are engineering logs, not medical results.
 
 ## Architecture
 

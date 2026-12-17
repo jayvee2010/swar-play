@@ -31,15 +31,22 @@ invariant that raw camera and microphone recordings are never persisted.
   rather than crashing the app.
 - The home screen renders totals and can share the document via `ACTION_SEND`.
 - `backend/` — a dependency-free Node.js service that validates the same schema, stores
-  sessions de-duplicated by id, and serves aggregates over HTTP. It is a local prototype with
-  no authentication and no TLS.
+  sessions de-duplicated by id, and serves aggregates over HTTP, with optional bearer-token
+  auth, filters, per-mode totals, a browser dashboard at `/` and one-line request logging.
+- **Opt-in upload:** the home screen can POST the same export document to a user-entered
+  backend URL, optionally with a bearer token. `core/UploadTarget` validates the URL and
+  `core/UploadResponse` maps HTTP results to messages — both pure Kotlin and unit tested
+  without a network. `data/BackendUploader` performs the request with `HttpURLConnection`, so
+  no networking dependency is added.
 
 The contract is pinned on both sides: `SessionSummaryJsonTest` asserts the exact document and
 `backend/fixtures/sample-export.json` is that same document.
 
-**Not included:** direct device-to-backend upload. The app still has no `INTERNET` permission;
-leaving the network off the phone keeps the privacy surface small, and export is an explicit,
-user-initiated action.
+**Network surface:** the app declares `INTERNET` only for the upload button, and allows
+cleartext traffic so a backend on a LAN or the emulator host (`http://10.0.2.2:8787`) can be
+reached. There is no background sync, no automatic retry and no upload queue: nothing leaves
+the device without an explicit tap. The backend has no TLS; put it behind a real gateway for
+anything beyond a local prototype.
 
 The control panel is **not** powered by camera or microphone recognition. The 'Move / confirm' button simulates exercise success for UX prototyping. Sample mapping recommendation scores are not assessed from real people, and the approved mapping is not yet used as a real control binding.
 

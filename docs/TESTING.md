@@ -41,11 +41,14 @@ This milestone adds **a built-in 2048-style test board**, a live on-device micro
 
 ## Session backend (new)
 
-24. On a machine with Node 18+, run `npm test` in `backend/`; all schema, HTTP and persistence tests must pass with no packages to install.
-25. Run `npm start`, then `curl -s http://127.0.0.1:8787/health` must return `{"status":"ok","sessions":0}`.
-26. On the phone, finish a session, tap **Export JSON**, and `POST` the shared document to `/api/v1/sessions`. It must answer `{"added":1,...}`; posting the same document again must report `duplicates` and must not create a second record.
-27. `GET /api/v1/sessions/summary` must match the counts shown by **Show session history** on the phone.
-28. `POST` a document with an extra session field, a negative counter or an unsupported `version`; each must answer `400` and leave the stored total unchanged. `DELETE /api/v1/sessions` must clear everything.
+24. On a machine with Node 18+, run `npm test` in `backend/`; all 27 schema, HTTP, auth and persistence tests must pass with no packages to install.
+25. Run `npm start`, then `curl -s http://127.0.0.1:8787/health` must return `{"status":"ok","sessions":0}`. Open `http://127.0.0.1:8787/` in a browser: the dashboard should load with zeros and an empty recent-sessions row.
+26. On the phone, finish a session and open **Backend sync (optional)**. Enter the backend URL (Android emulator: `http://10.0.2.2:8787`; physical phone: the computer's LAN address) and tap **Upload history to backend**. It must report `Uploaded to backend: 1 new, 0 duplicate(s), 1 stored in total.`; tapping again must report `0 new, 1 duplicate(s)`.
+27. Refresh the dashboard: totals, the per-mode table and the recent-sessions row must match **Show session history** on the phone. These are engineering logs, not clinical scores.
+28. Restart the backend with `SWARPLAY_API_TOKEN=secret npm start`. The API must answer `401` without a token, the app must report `Backend requires a valid token (HTTP 401).` for a wrong token, and succeed once the matching token is entered.
+29. Try `GET /api/v1/sessions?mode=REHABILITATION` and `GET /api/v1/sessions/summary?mode=ACCESSIBILITY`: each must cover only that mode. `since`/`until` narrow the window; `mode=THERAPY` or `since=abc` must answer `400`.
+30. `POST` a document with an extra session field, a negative counter or an unsupported `version`; each must answer `400` and leave the stored total unchanged. `DELETE /api/v1/sessions` (via dashboard button or `curl -X DELETE`) must clear everything.
+31. Stop the backend with Ctrl+C: it must exit cleanly, and each request must have produced one log line (`METHOD url status duration`).
 
 ## Known technical limitations
 
