@@ -7,6 +7,12 @@ SwarPlay is a smartphone-native adaptive gaming prototype built around **two ind
 
 > A person never needs to complete rehabilitation exercises to earn the ability to play.
 
+## Feature 5 — One-switch accessibility (new development)
+
+The dedicated [single-switch implementation guide](docs/SINGLE_SWITCH_FREE_PLAY.md) documents the reusable scanner, input-source contract, safety/stop behaviour, integration instructions for teammates and physical-device tests. Its source is being developed on [PR #3](https://github.com/jayvee2010/swar-play/pull/3); features in that PR have not been merged into the upstream branches.
+
+The scanner supports directional selection with one repeating input, options, Pause/Resume, STOP, practice fallback, end-practice, adjustable speed, optional confirmation and persisted access settings. A large on-screen switch is always available; optional head/hum events work only in the built-in demo. This is not yet validated on an external game or a physical assistive switch.
+
 ## Current development status
 
 **Read [BUILD_STATUS.md](BUILD_STATUS.md) for the full, audited feature-by-feature implementation status, build evidence, limitations and remaining work (18 December 2026).** The status file is authoritative when older project notes disagree.

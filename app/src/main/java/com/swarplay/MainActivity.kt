@@ -24,6 +24,9 @@ import com.swarplay.data.BackendUploader
 import com.swarplay.data.RehabPlanStore
 import com.swarplay.data.SessionSummaryStore
 import com.swarplay.game.SwarAccessibilityService
+import com.swarplay.access.SwitchSource
+import com.swarplay.access.SingleSwitchSettings
+import com.swarplay.access.SingleSwitchSettingsStore
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +52,26 @@ class MainActivity : ComponentActivity() {
         var backendUrl by remember { mutableStateOf("") }
         var backendToken by remember { mutableStateOf("") }
         var backendText by remember { mutableStateOf("No upload attempted.") }
+        val switchSettingsStore = remember { SingleSwitchSettingsStore(this@MainActivity) }
+        val savedSwitchSettings = remember { switchSettingsStore.load() }
+        var useSingleSwitch by remember { mutableStateOf(savedSwitchSettings.enabled) }
+        var scanInterval by remember { mutableFloatStateOf(savedSwitchSettings.intervalMillis.toFloat()) }
+        var scanConfirmation by remember { mutableStateOf(savedSwitchSettings.confirmation) }
+        var chosenSource by remember { mutableStateOf(savedSwitchSettings.source) }
+        var preferredFirstDirection by remember { mutableStateOf(savedSwitchSettings.firstDirection) }
+        var showSources by remember { mutableStateOf(false) }
+        var showDirections by remember { mutableStateOf(false) }
+
+        val activeSwitchSettings = SingleSwitchSettings(
+            enabled = useSingleSwitch,
+            source = chosenSource,
+            intervalMillis = scanInterval.toLong(),
+            confirmation = scanConfirmation,
+            firstDirection = preferredFirstDirection
+        )
+        LaunchedEffect(activeSwitchSettings) {
+            switchSettingsStore.save(activeSwitchSettings)
+        }
 
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -64,6 +87,60 @@ class MainActivity : ComponentActivity() {
                 OutlinedButton(onClick = { mode = PlayMode.REHABILITATION }) { Text("Practise Through Play") }
             }
             Text("Current mode: ${mode.name}")
+            HorizontalDivider()
+            Text("Single-switch Free Play", style = MaterialTheme.typography.titleMedium)
+            Text("One comfortable input can select all four directions, practice fallbacks, pause and stop. Accessible play never requires an exercise.")
+            Row {
+                Checkbox(checked = useSingleSwitch, onCheckedChange = { useSingleSwitch = it })
+                Text("Enable one-switch automatic scanning")
+            }
+            if (useSingleSwitch) {
+                Text("Scanning interval: ${scanInterval.toInt()} ms per choice")
+                Slider(
+                    value = scanInterval,
+                    onValueChange = { scanInterval = ((it / 200).toInt() * 200).coerceIn(600, 3000).toFloat() },
+                    valueRange = 600f..3000f,
+                    steps = 11
+                )
+                Row {
+                    Checkbox(checked = scanConfirmation, onCheckedChange = { scanConfirmation = it })
+                    Text("Confirm selection before sending a swipe")
+                }
+                Box {
+                    OutlinedButton(onClick = { showSources = true }) {
+                        Text("Input: ${chosenSource.name.replace('_',' ')}")
+                    }
+                    DropdownMenu(expanded = showSources, onDismissRequest = { showSources = false }) {
+                        SwitchSource.entries.forEach { source ->
+                            DropdownMenuItem(
+                                text = { Text(source.name.replace('_',' ')) },
+                                onClick = {
+                                    chosenSource = source
+                                    showSources = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Box {
+                    OutlinedButton(onClick = { showDirections = true }) {
+                        Text("First scan direction: ${preferredFirstDirection.name}")
+                    }
+                    DropdownMenu(expanded = showDirections, onDismissRequest = { showDirections = false }) {
+                        GameAction.entries.forEach { direction ->
+                            DropdownMenuItem(
+                                text = { Text(direction.name) },
+                                onClick = {
+                                    preferredFirstDirection = direction
+                                    showDirections = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Text("Touch is always an emergency backup. Head and humming inputs only connect in the built-in test game after explicit permission. Eyebrow, hand, external-switch and custom detectors have integration hooks but still need testing.")
+            }
+            HorizontalDivider()
             Text("2 · Capability assessment", style = MaterialTheme.typography.titleMedium)
             Text("Sample cues only. These checkboxes are NOT sensor calibration or verified recognition.")
             listOf(Cue.EYEBROW, Cue.HUM, Cue.HAND_OPEN, Cue.HEAD_LEFT).forEach { cue ->
@@ -119,7 +196,12 @@ class MainActivity : ComponentActivity() {
                         RehabPlanStore(this@MainActivity).save(remembered)
                         remembered
                     } else null
-                    bridge.begin(GameProfile(applicationContext.packageName, "SwarPlay test board"), mode, plan)
+                    bridge.begin(
+                        GameProfile(applicationContext.packageName, "SwarPlay test board"),
+                        mode, plan, useSingleSwitch, chosenSource,
+                        scanInterval.toLong(), scanConfirmation,
+                        activeSwitchSettings.directionOrder()
+                    )
                     startActivity(Intent(this@MainActivity, DemoGameActivity::class.java))
                     message = "Test board launched. Use overlay arrows then Move/confirm."
                 }
@@ -183,7 +265,9 @@ class MainActivity : ComponentActivity() {
                                 RehabPlanStore(this@MainActivity).save(it)
                             }
                         } else null
-                        service.begin(profile, mode, plan)
+                        service.begin(profile, mode, plan,
+                            useSingleSwitch, chosenSource, scanInterval.toLong(), scanConfirmation,
+                            activeSwitchSettings.directionOrder())
                         startActivity(launch)
                         "Session started. Use the floating control panel in the game."
                     }

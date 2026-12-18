@@ -100,6 +100,34 @@ class SessionController(private val clockMillis: () -> Long = System::currentTim
     fun skipAndMove(): GameAction? = confirm(RecognitionStatus.SKIPPED)
 
     /**
+     * Cancel a chosen move without sending it or interpreting it as exercise
+     * success. If a prompt was issued its allowance stays spent.
+     */
+    fun cancelPending() {
+        updateRest()
+        if (state != State.READY && state != State.FREE_PLAY &&
+            state != State.AWAITING_CUE) return
+        pendingAction = null
+        if (state == State.AWAITING_CUE) {
+            val p = requireNotNull(plan)
+            state = if (promptsUsed >= p.promptLimit) State.FREE_PLAY else State.READY
+        }
+    }
+
+    /**
+     * Independent Free Play remains available after voluntarily ending
+     * practice. Never changes the session's original mode for record keeping.
+     */
+    fun endPractice() {
+        if (state == State.STOPPED) return
+        pendingAction = null
+        restUntilMillis = null
+        previousState = State.FREE_PLAY
+        state = State.FREE_PLAY
+    }
+
+
+    /**
      * Records that Android reported the most recently approved gesture as completed.
      * Returns false when there is no unresolved approved move (for example a stale callback
      * arriving after a new session started), so outcome counters can never exceed approvals.

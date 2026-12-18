@@ -4,6 +4,7 @@ import android.Manifest
 import androidx.activity.ComponentActivity
 import com.swarplay.sensor.FaceCueCamera
 import com.swarplay.sensor.FaceTurnDetector
+import com.swarplay.access.SwitchSource
 import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
@@ -216,9 +217,14 @@ class DemoGameActivity : ComponentActivity() {
             onStatus = { msg -> runOnUiThread { sensorStatus.text = msg } },
             onCue = {
                 runOnUiThread {
-                    val dispatched = SwarAccessibilityService.active?.confirmFromVocalCue() ?: false
-                    sensorStatus.text = if (dispatched) "Vocal cue detected: action submitted." else
-                        "Vocal cue detected. Select a direction in overlay first (Accessibility Mode)."
+                    val bridge = SwarAccessibilityService.active
+                    val dispatched = if (bridge?.isSingleSwitchEnabled == true) {
+                        bridge.onSwitchPulse(SwitchSource.HUM)
+                    } else bridge?.confirmFromVocalCue() ?: false
+                    sensorStatus.text = if (dispatched) {
+                        if (bridge?.isSingleSwitchEnabled == true) "Humming switch accepted by scanner."
+                        else "Vocal cue detected: action submitted."
+                    } else "Humming detected; select HUM as the switch source or a direction first."
                 }
             }
         ).also { it.start() }
@@ -233,9 +239,14 @@ class DemoGameActivity : ComponentActivity() {
                 runOnUiThread {
                     val direction = if (turn == FaceTurnDetector.Turn.LEFT)
                         GameAction.LEFT else GameAction.RIGHT
-                    val submitted = SwarAccessibilityService.active?.moveFromHeadTurn(direction) ?: false
-                    cameraStatus.text = if (submitted) "Head turn detected: ${direction.name}. Move submitted."
-                    else "Head turn detected, but no accessible move was sent. Check mode/game."
+                    val bridge = SwarAccessibilityService.active
+                    val submitted = if (bridge?.isSingleSwitchEnabled == true) {
+                        bridge.onSwitchPulse(SwitchSource.HEAD)
+                    } else bridge?.moveFromHeadTurn(direction) ?: false
+                    cameraStatus.text = if (submitted) {
+                        if (bridge?.isSingleSwitchEnabled == true) "Head turn registered as one switch event."
+                        else "Head turn detected: ${direction.name}. Move submitted."
+                    } else "Head turn detected; choose HEAD as switch source or check game mode."
                 }
             },
             onStatus = { msg -> runOnUiThread { cameraStatus.text = msg } }
