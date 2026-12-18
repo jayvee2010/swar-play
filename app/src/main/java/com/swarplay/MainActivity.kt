@@ -4,16 +4,25 @@ import android.content.Intent
 import com.swarplay.demo.DemoGameActivity
 import android.os.Bundle
 import android.provider.Settings
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.swarplay.core.*
+import com.swarplay.data.BackendUploader
+import com.swarplay.data.RehabPlanStore
+import com.swarplay.data.SessionSummaryStore
 import com.swarplay.game.SwarAccessibilityService
 
 class MainActivity : ComponentActivity() {
@@ -24,14 +33,22 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun HomeScreen() {
+        val restoredPlan = remember { RehabPlanStore(this@MainActivity).load() }
         var mode by remember { mutableStateOf(PlayMode.ACCESSIBILITY) }
         var packageName by remember { mutableStateOf("") }
-        var maxPrompts by remember { mutableStateOf("8") }
-        var practiceExercise by remember { mutableStateOf(Cue.RECALL) }
+        var maxPrompts by remember { mutableStateOf(restoredPlan.promptLimit.toString()) }
+        var restEvery by remember { mutableStateOf(restoredPlan.restEvery.toString()) }
+        var restSeconds by remember { mutableStateOf(restoredPlan.restSeconds.toString()) }
+        var practiceExercise by remember { mutableStateOf(restoredPlan.exercise) }
         var message by remember { mutableStateOf("Enable the accessibility service to begin.") }
         var cues by remember { mutableStateOf(setOf(Cue.EYEBROW, Cue.HUM)) }
         var suggestions by remember { mutableStateOf(emptyList<Mapping>()) }
         var approved by remember { mutableStateOf(false) }
+        var historyText by remember { mutableStateOf("No completed sessions yet.") }
+        var confirmClearHistory by remember { mutableStateOf(false) }
+        var backendUrl by remember { mutableStateOf("") }
+        var backendToken by remember { mutableStateOf("") }
+        var backendText by remember { mutableStateOf("No upload attempted.") }
 
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -88,9 +105,20 @@ class MainActivity : ComponentActivity() {
                 if (bridge == null) {
                     message = "Enable SwarPlay in Android Accessibility settings first."
                 } else {
-                    val limit = maxPrompts.toIntOrNull() ?: 8
-                    val plan = if (mode == PlayMode.REHABILITATION)
-                        RehabPlan(practiceExercise, limit.coerceIn(1,100), 4, 10) else null
+                    val limit = (maxPrompts.toIntOrNull() ?: RehabPlanJson.DEFAULT.promptLimit)
+                        .coerceIn(RehabPlanJson.PROMPT_LIMIT_RANGE)
+                    val plan = if (mode == PlayMode.REHABILITATION) {
+                        val remembered = RehabPlan(
+                            practiceExercise,
+                            promptLimit = limit,
+                            restEvery = (restEvery.toIntOrNull() ?: RehabPlanJson.DEFAULT.restEvery)
+                                .coerceIn(RehabPlanJson.REST_EVERY_RANGE),
+                            restSeconds = (restSeconds.toIntOrNull() ?: RehabPlanJson.DEFAULT.restSeconds)
+                                .coerceIn(RehabPlanJson.REST_SECONDS_RANGE)
+                        )
+                        RehabPlanStore(this@MainActivity).save(remembered)
+                        remembered
+                    } else null
                     bridge.begin(GameProfile(applicationContext.packageName, "SwarPlay test board"), mode, plan)
                     startActivity(Intent(this@MainActivity, DemoGameActivity::class.java))
                     message = "Test board launched. Use overlay arrows then Move/confirm."
@@ -110,25 +138,51 @@ class MainActivity : ComponentActivity() {
                 OutlinedTextField(
                     value = maxPrompts,
                     onValueChange = { maxPrompts = it.filter(Char::isDigit) },
-                    label = { Text("Practice prompt limit") },
+                    label = { Text("Practice prompt limit (1-100)") },
                     singleLine = true
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = restEvery,
+                        onValueChange = { restEvery = it.filter(Char::isDigit) },
+                        label = { Text("Rest every N prompts (0 = off)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = restSeconds,
+                        onValueChange = { restSeconds = it.filter(Char::isDigit) },
+                        label = { Text("Rest seconds") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Text("Practice settings are remembered on this device only; no personal data is stored.")
                 Text("DEMO ONLY: exercise confirmation uses a manual button; no clinical assessment.")
             }
             Button(onClick = {
                 val service = SwarAccessibilityService.active
                 val launch = packageManager.getLaunchIntentForPackage(packageName)
                 val limit = maxPrompts.toIntOrNull()
+                val cadence = restEvery.toIntOrNull()
+                val rest = restSeconds.toIntOrNull()
                 message = when {
                     service == null -> "Enable the SwarPlay Accessibility Service first."
                     packageName == applicationContext.packageName -> "Choose a separate game."
                     launch == null -> "Could not find a launchable installed game package."
-                    mode == PlayMode.REHABILITATION && (limit == null || limit !in 1..100) ->
+                    mode == PlayMode.REHABILITATION && (limit == null || limit !in RehabPlanJson.PROMPT_LIMIT_RANGE) ->
                         "Choose a prompt limit between 1 and 100."
+                    mode == PlayMode.REHABILITATION && (cadence == null || cadence !in RehabPlanJson.REST_EVERY_RANGE) ->
+                        "Choose rest cadence between 0 and 100 prompts (0 = no rest)."
+                    mode == PlayMode.REHABILITATION && (rest == null || rest !in RehabPlanJson.REST_SECONDS_RANGE) ->
+                        "Choose rest between 0 and 600 seconds."
                     else -> {
                         val profile = GameProfile(packageName, "Selected game")
-                        val plan = if (mode == PlayMode.REHABILITATION)
-                            RehabPlan(practiceExercise, limit!!, 4, 30) else null
+                        val plan = if (mode == PlayMode.REHABILITATION) {
+                            RehabPlan(practiceExercise, limit!!, cadence!!, rest!!).also {
+                                RehabPlanStore(this@MainActivity).save(it)
+                            }
+                        } else null
                         service.begin(profile, mode, plan)
                         startActivity(launch)
                         "Session started. Use the floating control panel in the game."
@@ -141,25 +195,127 @@ class MainActivity : ComponentActivity() {
             }) { Text("STOP all controls") }
             Text(message)
             HorizontalDivider()
-            Text("Local session summary", style = MaterialTheme.typography.titleMedium)
-            Button(onClick = {
-                val prefs = getSharedPreferences("swarplay_local_summary", MODE_PRIVATE)
-                if (!prefs.contains("ended_at")) {
-                    message = "No completed practice session yet."
+            Text("Session history", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Up to ${SessionHistory.MAX_ENTRIES} sessions stay on this device as aggregate " +
+                    "counts only: no package names, no raw audio or video."
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    val history = SessionSummaryStore(this@MainActivity).history()
+                    historyText = if (history.isEmpty()) {
+                        "No completed sessions yet."
+                    } else {
+                        val totals = history.totals()
+                        val latest = history.latest()
+                        buildString {
+                            append("${totals.sessions} session(s) · ${totals.promptsUsed} prompts · ")
+                            append("${totals.confirmedPracticeCues} confirmed · ")
+                            append("${totals.skippedPracticeCues} skipped · ")
+                            append("${totals.uncertainPracticeCues} uncertain · ")
+                            append("${totals.approvedMoves} moves · ")
+                            append("${totals.completedMoves} sent · ${totals.cancelledMoves} failed · ")
+                            append("${totals.totalDurationMillis / 1000}s total play time. ")
+                            if (latest != null) {
+                                append("Latest: ${latest.mode.name} ending ${formatTimestamp(latest.endedAtMillis)}. ")
+                            }
+                            append("\n")
+                            history.recent(3).forEach { s ->
+                                append("• ${s.mode.name} ${formatTimestamp(s.endedAtMillis)} — ")
+                                append("${s.durationMillis / 1000}s, ${s.promptsUsed} prompts, ")
+                                append("${s.completedMoves} sent, ${s.cancelledMoves} failed\n")
+                            }
+                            append("These are engineering logs, not medical results.")
+                        }
+                    }
+                }) { Text("Show session history") }
+                OutlinedButton(onClick = {
+                    val history = SessionSummaryStore(this@MainActivity).history()
+                    if (history.isEmpty()) {
+                        historyText = "No completed sessions to export."
+                    } else {
+                        val payload = history.exportJson()
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_SUBJECT, "SwarPlay session history")
+                            putExtra(Intent.EXTRA_TEXT, payload)
+                        }
+                        startActivity(Intent.createChooser(send, "Export session history"))
+                        historyText = "Prepared ${history.size} session(s): aggregate counts only."
+                    }
+                }) { Text("Export JSON") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (confirmClearHistory) {
+                    Button(onClick = {
+                        SessionSummaryStore(this@MainActivity).clear()
+                        confirmClearHistory = false
+                        historyText = "Session history erased from this device."
+                    }) { Text("Tap again to erase history") }
+                    OutlinedButton(onClick = {
+                        confirmClearHistory = false
+                        historyText = "Erase cancelled."
+                    }) { Text("Cancel") }
                 } else {
-                    message = "Last session (${prefs.getString("mode", "UNKNOWN")}): " +
-                        "${prefs.getInt("prompts", 0)} prompts; " +
-                        "${prefs.getInt("confirmed", 0)} confirmed cues; " +
-                        "${prefs.getInt("skipped", 0)} skips; " +
-                        "${prefs.getInt("uncertain", 0)} uncertain detections; " +
-                        "${prefs.getInt("attempted_moves", 0)} attempted game moves. " +
-                        "These are engineering logs, not medical results."
+                    OutlinedButton(onClick = {
+                        val history = SessionSummaryStore(this@MainActivity).history()
+                        if (history.isEmpty()) {
+                            historyText = "No completed sessions to erase."
+                        } else {
+                            confirmClearHistory = true
+                            historyText = "Erase ${history.size} session(s) from this device? " +
+                                "Exported or uploaded copies are not affected."
+                        }
+                    }) { Text("Clear history") }
                 }
-            }) { Text("Show last session summary") }
+            }
+            Text(historyText)
+            HorizontalDivider()
+            Text("Backend sync (optional)", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Sends the same aggregate-only export document to your own SwarPlay backend. " +
+                    "Nothing leaves the phone unless you tap the button."
+            )
+            OutlinedTextField(
+                value = backendUrl,
+                onValueChange = { backendUrl = it.trim() },
+                label = { Text("Backend URL, e.g. http://10.0.2.2:8787") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = backendToken,
+                onValueChange = { backendToken = it.trim() },
+                label = { Text("Backend token (optional)") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+            )
+            OutlinedButton(onClick = {
+                val target = UploadTarget.parse(backendUrl, backendToken)
+                if (target == null) {
+                    backendText = "Enter a backend URL starting with http:// or https://."
+                } else {
+                    val history = SessionSummaryStore(this@MainActivity).history()
+                    if (history.isEmpty()) {
+                        backendText = "No completed sessions to upload."
+                    } else {
+                        backendText = "Uploading ${history.size} session(s)..."
+                        val payload = history.exportJson()
+                        Thread {
+                            val outcome = BackendUploader().upload(target, payload)
+                            runOnUiThread { backendText = outcome.message }
+                        }.start()
+                    }
+                }
+            }) { Text("Upload history to backend") }
+            Text(backendText)
             Text("MVP status", style = MaterialTheme.typography.titleMedium)
             Text("Working foundation: manual overlay → session policy → Android gestures.")
             Text("Experimental sensors work only with the built-in demo game. Cognitive recall is interactive. Hand exercise recognition, personalised vocal-word recognition, mapping activation and clinical tracking remain in development.")
             Text("Privacy: microphone only runs after permission and Enable sound in the test board. Raw audio is not saved.")
         }
     }
+
+    private fun formatTimestamp(millis: Long): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
 }

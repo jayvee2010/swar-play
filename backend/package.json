@@ -1,0 +1,14 @@
+{
+  "name": "swarplay-session-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local REST service that stores SwarPlay's privacy-minimal session exports and serves aggregate totals.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

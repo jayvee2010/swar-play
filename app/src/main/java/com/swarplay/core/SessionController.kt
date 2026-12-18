@@ -14,6 +14,12 @@ class SessionController(private val clockMillis: () -> Long = System::currentTim
         private set
     var approvedMoves = 0
         private set
+    /** Approved moves that Android confirmed with `onCompleted`. */
+    var completedMoves = 0
+        private set
+    /** Approved moves that did not complete: cancelled by Android, rejected, or never dispatched. */
+    var cancelledMoves = 0
+        private set
     var confirmedPracticeCues = 0
         private set
     var skippedPracticeCues = 0
@@ -24,10 +30,15 @@ class SessionController(private val clockMillis: () -> Long = System::currentTim
         private set
     var restUntilMillis: Long? = null
         private set
+    /** Wall-clock start of the current session; retained after stop so a summary can be saved. */
+    var startedAtMillis: Long? = null
+        private set
     var mode = PlayMode.ACCESSIBILITY
         private set
     private var plan: RehabPlan? = null
     val activeExercise: Cue? get() = if (mode == PlayMode.REHABILITATION) plan?.exercise else null
+    /** Approved moves still waiting for a dispatch outcome; at most one while a gesture is in flight. */
+    val pendingGestureOutcomes: Int get() = approvedMoves - completedMoves - cancelledMoves
     private var previousState = State.READY
 
     fun start(playMode: PlayMode, rehabPlan: RehabPlan? = null) {
@@ -36,11 +47,14 @@ class SessionController(private val clockMillis: () -> Long = System::currentTim
         plan = rehabPlan
         promptsUsed = 0
         approvedMoves = 0
+        completedMoves = 0
+        cancelledMoves = 0
         confirmedPracticeCues = 0
         skippedPracticeCues = 0
         uncertainPracticeCues = 0
         pendingAction = null
         restUntilMillis = null
+        startedAtMillis = clockMillis()
         state = State.READY
     }
 
@@ -84,6 +98,28 @@ class SessionController(private val clockMillis: () -> Long = System::currentTim
     }
 
     fun skipAndMove(): GameAction? = confirm(RecognitionStatus.SKIPPED)
+
+    /**
+     * Records that Android reported the most recently approved gesture as completed.
+     * Returns false when there is no unresolved approved move (for example a stale callback
+     * arriving after a new session started), so outcome counters can never exceed approvals.
+     */
+    fun reportGestureCompleted(): Boolean {
+        if (pendingGestureOutcomes <= 0) return false
+        completedMoves++
+        return true
+    }
+
+    /**
+     * Records that an approved move did not reach the game: Android cancelled the gesture,
+     * refused to dispatch it, or the service rejected it after approval. Returns false when
+     * there is no unresolved approved move.
+     */
+    fun reportGestureCancelled(): Boolean {
+        if (pendingGestureOutcomes <= 0) return false
+        cancelledMoves++
+        return true
+    }
 
     fun accessibleMove(): GameAction? {
         updateRest()

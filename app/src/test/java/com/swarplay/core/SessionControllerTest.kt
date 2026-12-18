@@ -75,4 +75,74 @@ class SessionControllerTest {
         c.stop()
         assertEquals(2, c.promptsUsed)
     }
+
+    @Test fun reconcilesGestureOutcomesAgainstApprovals() {
+        val c = SessionController()
+        c.start(PlayMode.ACCESSIBILITY)
+        assertFalse(c.reportGestureCompleted()) // nothing approved yet
+        assertFalse(c.reportGestureCancelled())
+        assertEquals(0, c.completedMoves)
+        assertEquals(0, c.cancelledMoves)
+
+        c.choose(GameAction.LEFT)
+        assertEquals(GameAction.LEFT, c.accessibleMove())
+        assertEquals(1, c.approvedMoves)
+        assertEquals(1, c.pendingGestureOutcomes)
+        assertTrue(c.reportGestureCompleted())
+        assertEquals(1, c.completedMoves)
+        assertEquals(0, c.cancelledMoves)
+        assertEquals(0, c.pendingGestureOutcomes)
+        assertFalse(c.reportGestureCompleted()) // each approval has at most one outcome
+        assertFalse(c.reportGestureCancelled())
+
+        c.choose(GameAction.RIGHT)
+        assertEquals(GameAction.RIGHT, c.accessibleMove())
+        assertTrue(c.reportGestureCancelled())
+        assertEquals(1, c.cancelledMoves)
+        assertEquals(1, c.completedMoves)
+        assertEquals(2, c.approvedMoves)
+        assertFalse(c.reportGestureCompleted())
+    }
+
+    @Test fun rehabilitationConfirmationsAlsoReconcile() {
+        val c = SessionController()
+        c.start(PlayMode.REHABILITATION, RehabPlan(Cue.HAND_OPEN, 2, 0, 0))
+        c.choose(GameAction.LEFT)
+        assertEquals(GameAction.LEFT, c.confirm(RecognitionStatus.DETECTED))
+        assertEquals(1, c.approvedMoves)
+        assertTrue(c.reportGestureCompleted())
+        assertFalse(c.reportGestureCompleted())
+        assertEquals(1, c.completedMoves)
+        assertEquals(0, c.cancelledMoves)
+    }
+
+    @Test fun startResetsGestureOutcomeCountersSoStaleCallbacksCannotLeak() {
+        val c = SessionController()
+        c.start(PlayMode.ACCESSIBILITY)
+        c.choose(GameAction.UP)
+        c.accessibleMove()
+        c.reportGestureCancelled()
+        assertEquals(1, c.cancelledMoves)
+        c.start(PlayMode.ACCESSIBILITY)
+        assertEquals(0, c.completedMoves)
+        assertEquals(0, c.cancelledMoves)
+        assertEquals(0, c.approvedMoves)
+        assertFalse(c.reportGestureCompleted()) // a callback from the old session is ignored
+        assertFalse(c.reportGestureCancelled())
+    }
+
+    @Test fun startedAtIsStampedOnStartAndSurvivesStopForSummarySaving() {
+        var now = 4_000L
+        val c = SessionController { now }
+        assertNull(c.startedAtMillis)
+        c.start(PlayMode.ACCESSIBILITY)
+        assertEquals(4_000L, c.startedAtMillis)
+        now = 6_500L
+        c.choose(GameAction.LEFT)
+        c.accessibleMove()
+        c.stop()
+        assertEquals(4_000L, c.startedAtMillis)
+        c.start(PlayMode.ACCESSIBILITY)
+        assertEquals(6_500L, c.startedAtMillis)
+    }
 }

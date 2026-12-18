@@ -34,3 +34,25 @@ jobs:
           name: swarplay-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+  backend:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run backend tests
+        working-directory: backend
+        run: node --test
+      - name: Verify the backend starts
+        working-directory: backend
+        run: |
+          node server.js &
+          SERVER_PID=$!
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            curl -sf http://127.0.0.1:8787/health && break
+            sleep 1
+          done
+          kill $SERVER_PID
