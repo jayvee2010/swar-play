@@ -25,6 +25,8 @@ import com.swarplay.data.RehabPlanStore
 import com.swarplay.data.SessionSummaryStore
 import com.swarplay.game.SwarAccessibilityService
 import com.swarplay.access.SwitchSource
+import com.swarplay.access.SingleSwitchSettings
+import com.swarplay.access.SingleSwitchSettingsStore
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,11 +52,26 @@ class MainActivity : ComponentActivity() {
         var backendUrl by remember { mutableStateOf("") }
         var backendToken by remember { mutableStateOf("") }
         var backendText by remember { mutableStateOf("No upload attempted.") }
-        var useSingleSwitch by remember { mutableStateOf(true) }
-        var scanInterval by remember { mutableFloatStateOf(1400f) }
-        var scanConfirmation by remember { mutableStateOf(false) }
-        var chosenSource by remember { mutableStateOf(SwitchSource.TOUCH) }
+        val switchSettingsStore = remember { SingleSwitchSettingsStore(this@MainActivity) }
+        val savedSwitchSettings = remember { switchSettingsStore.load() }
+        var useSingleSwitch by remember { mutableStateOf(savedSwitchSettings.enabled) }
+        var scanInterval by remember { mutableFloatStateOf(savedSwitchSettings.intervalMillis.toFloat()) }
+        var scanConfirmation by remember { mutableStateOf(savedSwitchSettings.confirmation) }
+        var chosenSource by remember { mutableStateOf(savedSwitchSettings.source) }
+        var preferredFirstDirection by remember { mutableStateOf(savedSwitchSettings.firstDirection) }
         var showSources by remember { mutableStateOf(false) }
+        var showDirections by remember { mutableStateOf(false) }
+
+        val activeSwitchSettings = SingleSwitchSettings(
+            enabled = useSingleSwitch,
+            source = chosenSource,
+            intervalMillis = scanInterval.toLong(),
+            confirmation = scanConfirmation,
+            firstDirection = preferredFirstDirection
+        )
+        LaunchedEffect(activeSwitchSettings) {
+            switchSettingsStore.save(activeSwitchSettings)
+        }
 
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -100,6 +117,22 @@ class MainActivity : ComponentActivity() {
                                 onClick = {
                                     chosenSource = source
                                     showSources = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Box {
+                    OutlinedButton(onClick = { showDirections = true }) {
+                        Text("First scan direction: ${preferredFirstDirection.name}")
+                    }
+                    DropdownMenu(expanded = showDirections, onDismissRequest = { showDirections = false }) {
+                        GameAction.entries.forEach { direction ->
+                            DropdownMenuItem(
+                                text = { Text(direction.name) },
+                                onClick = {
+                                    preferredFirstDirection = direction
+                                    showDirections = false
                                 }
                             )
                         }
@@ -166,7 +199,8 @@ class MainActivity : ComponentActivity() {
                     bridge.begin(
                         GameProfile(applicationContext.packageName, "SwarPlay test board"),
                         mode, plan, useSingleSwitch, chosenSource,
-                        scanInterval.toLong(), scanConfirmation
+                        scanInterval.toLong(), scanConfirmation,
+                        activeSwitchSettings.directionOrder()
                     )
                     startActivity(Intent(this@MainActivity, DemoGameActivity::class.java))
                     message = "Test board launched. Use overlay arrows then Move/confirm."
@@ -232,7 +266,8 @@ class MainActivity : ComponentActivity() {
                             }
                         } else null
                         service.begin(profile, mode, plan,
-                            useSingleSwitch, chosenSource, scanInterval.toLong(), scanConfirmation)
+                            useSingleSwitch, chosenSource, scanInterval.toLong(), scanConfirmation,
+                            activeSwitchSettings.directionOrder())
                         startActivity(launch)
                         "Session started. Use the floating control panel in the game."
                     }
