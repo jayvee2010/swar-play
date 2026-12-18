@@ -443,6 +443,8 @@ class SwarAccessibilityService : AccessibilityService() {
     private fun dispatchApproved(action: GameAction?): Boolean {
         val profile = allowedProfile
         if (action == null) {
+            scanner?.dispatchFinished()
+            refreshScanner()
             refreshOverlay("Move rejected: check game and session.")
             return false
         }
@@ -452,6 +454,8 @@ class SwarAccessibilityService : AccessibilityService() {
             session.state == SessionController.State.PAUSED
         ) {
             session.reportGestureCancelled()
+            scanner?.dispatchFinished()
+            refreshScanner()
             refreshOverlay("Move rejected: check game and session.")
             return false
         }
@@ -474,6 +478,8 @@ class SwarAccessibilityService : AccessibilityService() {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0L, 220L))
             .build()
+        scanner?.awaitingGestureOutcome()
+        refreshScanner()
         gestureInFlight = true
         val dispatchEpoch = sessionEpoch
         val submitted = dispatchGesture(gesture, object : GestureResultCallback() {
