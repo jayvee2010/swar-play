@@ -14,6 +14,7 @@ class SingleSwitchScanner(
     private val nowMillis: () -> Long = System::currentTimeMillis,
     initialIntervalMillis: Long = 1400,
     private val confirmationEnabled: Boolean = false,
+    private val allowPractice: Boolean = false,
     directionOrder: List<GameAction> = listOf(
         GameAction.LEFT, GameAction.UP, GameAction.RIGHT, GameAction.DOWN
     )
@@ -65,9 +66,9 @@ class SingleSwitchScanner(
             }
         } + Choice.OPTIONS
         Page.OPTIONS -> listOf(
-            Choice.PAUSE, Choice.SLOWER, Choice.FASTER,
-            Choice.CHANGE_INPUT, Choice.STOP, Choice.BACK
-        )
+            Choice.PAUSE, Choice.SLOWER, Choice.FASTER, Choice.CHANGE_INPUT
+        ) + (if (allowPractice) listOf(Choice.END_PRACTICE) else emptyList()) +
+            listOf(Choice.STOP, Choice.BACK)
         Page.PRACTICE -> listOf(
             Choice.PLAY_MOVE, Choice.CANCEL_MOVE, Choice.END_PRACTICE,
             Choice.PAUSE, Choice.STOP
