@@ -195,4 +195,21 @@ class SingleSwitchScannerTest {
         assertNull(s.pendingDirection)
         assertEquals(SingleSwitchScanner.Page.DIRECTIONS,s.page)
     }
+
+    @Test fun teammateApprovedPracticeGestureReturnsScannerToDirections() {
+        var time=0L
+        val s=SingleSwitchScanner({time},1000)
+        s.start()
+        assertEquals(SingleSwitchScanner.Effect.SelectDirection(GameAction.LEFT),s.press())
+        s.release()
+        s.awaitPractice()
+        assertEquals(SingleSwitchScanner.Page.PRACTICE,s.page)
+        s.awaitingGestureOutcome()
+        assertEquals(SingleSwitchScanner.Page.WAITING,s.page)
+        time+=5000
+        assertFalse(s.tick())
+        s.dispatchFinished()
+        assertEquals(SingleSwitchScanner.Page.DIRECTIONS,s.page)
+        assertNull(s.pendingDirection)
+    }
 }
