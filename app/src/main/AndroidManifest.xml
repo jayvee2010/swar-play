@@ -20,6 +20,10 @@
             </intent-filter>
         </activity>
         <activity android:name=".demo.DemoGameActivity" android:exported="false" />
+        <activity
+            android:name=".mediapipe.MediaPipeLabActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
         <service android:name=".game.SwarAccessibilityService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true"
