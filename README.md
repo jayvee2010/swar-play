@@ -1,96 +1,102 @@
 # SwarPlay — One engine. Two purposes.
 
-**SwarPlay is an Android-native adaptive gaming foundation** for two experiences:
+SwarPlay is a smartphone-native adaptive gaming prototype built around **two independent purposes**:
 
-- **Accessibility Mode / Play Your Way:** player-directed controls with no therapy requirement.
-- **Rehabilitation Mode / Practise Through Play:** optional therapist-configured exercise prompts, limits and rest, then accessible free play.
+- **Accessibility Mode — Play Your Way:** player-directed, accessible controls for compatible games; no therapist or rehabilitation exercises required.
+- **Rehabilitation Mode — Practise Through Play:** optional practice prompts, limits and rests combined with gameplay. After the planned practice ends, accessible play stays available.
 
-> Nobody has to earn the ability to play by completing a rehabilitation exercise.
+> A person never needs to complete rehabilitation exercises to earn the ability to play.
 
-## Current implementation (Milestone 2)
+## Current development status
 
-- Native Kotlin + Jetpack Compose application with two modes and a game setup screen.
-- Playable in-app 2048-style diagnostic board that visibly counts swipes from real touch events.
-- Experimental on-device microphone tone detection (not word recognition) and CameraX/ML Kit face-yaw controls, explicitly enabled within the built-in test game.
-- User-enabled AccessibilityService and a floating manual in-game control panel.
-- Direction selection, one-off touch gesture dispatch and **STOP** control, restricted to a user-configured, foreground Android package.
-- Mode-aware session controller: prescribed prompt counting, uncertain-result rejection, skip, pause, timed rest and automatic free play after the limit.
-- Explainable capability-to-action mapping recommendation **using illustrative scores only**.
-- Privacy-minimal on-device **session history** (bounded, aggregate counts only) with JSON export, plus a zero-dependency **backend service** that accepts the same document and serves aggregates, opt-in device upload, bearer-token auth, filters and a browser dashboard.
-- Dispatched swipes are reconciled with Android's gesture callback: the overlay and session totals track moves approved, **sent** (completed) and **failed** (cancelled).
-- Rehabilitation settings (exercise, prompt limit, rest cadence) are remembered on the device as a small validated JSON document.
-- Pure Kotlin unit tests and a proposed CI build/test workflow.
+**Read [BUILD_STATUS.md](BUILD_STATUS.md) for the full, audited feature-by-feature implementation status, build evidence, limitations and remaining work (18 December 2026).** The status file is authoritative when older project notes disagree.
 
-**Not yet implemented:** hand/eyebrow tracking, camera-based personal calibration, offline speech word recognition, cognitive recall, real assessed capability mapping, therapist storage, cross-app camera/microphone foreground services, and physical-device validation. The in-game **Move / confirm** button represents manual confirmation, not successful AI inference.
+| Capability | Current level |
+| --- | --- |
+| Android app (Kotlin/Jetpack Compose), two modes | Implemented prototype |
+| User-enabled AccessibilityService + floating manual game controls | Implemented; third-party game compatibility unverified |
+| Built-in interactive 2048-style diagnostic board | Implemented test harness (not a full game) |
+| On-device camera head-turn controls and microphone humming/tone detection | Experimental; **built-in test game only** |
+| Hand-opening recognition and prescribed-word speech recognition | **Not implemented** |
+| Timed direction-recall cognitive exercise | Interactive prototype |
+| Practice rules: limits, skip, pause, rest and accessible free play | Implemented |
+| Personal capability matching | Illustrative recommendation UI and calibration utilities; **not a working automatic assessment/mapping pipeline** |
+| Completed/failed Android gesture callback tracking | Implemented; does not establish game receipt |
+| Local session history, JSON export and saved rehab settings | Implemented on `ganesh-works` |
+| Explicit optional upload + Node.js backend/API/dashboard | Implemented prototype; **not production secure** |
+| Android and backend CI tests | Passing on the combined development branch |
+| Verified external-game rehabilitation with camera/microphone AI | **Not implemented or device-verified** |
 
-## Getting started\n\n**Start with the built-in test game.** From the home screen enable the SwarPlay accessibility service, choose Accessibility Mode, then tap **PLAY BUILT-IN TEST GAME**. Select a direction on the floating overlay and tap Move/confirm: the board should show the received swipe and increment its count. To test live sensors, separately tap **Enable sound cue** or **Enable head turns** on the test screen and grant the requested permission. Only the local built-in test game currently supports those sensors. See [physical-device test guide](docs/TESTING.md).\n
+## Branches and pull requests
 
-1. Open this repository in Android Studio with JDK 17 and Android SDK 35.
-2. Sync Gradle (Gradle 8.9+ recommended), then run the `app` module on a physical Android device (API 26+).
-3. Install an offline compatible Android puzzle game separately; identify its **actual installed package ID**.
-4. Enable **SwarPlay accessible game controls** in Android Accessibility settings.
-5. In SwarPlay choose Accessibility or Rehabilitation mode, enter the external game's package name, then tap **Launch game with SwarPlay**.
-6. Use the floating panel to select a direction and tap **Move / confirm**. In Rehabilitation Mode, this **simulates** successful exercise confirmation. Use **Skip** to bypass the practice prompt.
-7. Tap **STOP** to remove the overlay and disable input dispatch.
+- **`main`** contains only the repository initialization; it is **not** the app source.
+- [PR #1 — Android foundation](https://github.com/jayvee2010/swar-play/pull/1): `feat/android-accessibility-foundation` → `main` (**draft**, unmerged).
+- [PR #2 — History, API and saved plans](https://github.com/jayvee2010/swar-play/pull/2): `ganesh-works` → `feat/android-accessibility-foundation` (**open**, unmerged).
 
-**Security & accessibility:** The service is opt-in and allows actions only for the selected foreground package. It is not a generic game bot. Verify local app-store policy before publication. Swipe locations are currently normalised demo coordinates, not a tested 2048-specific game profile.
-
-## Build and tests
+To inspect the **latest combined source**, check out `ganesh-works`:
 
 ```bash
-gradle :app:assembleDebug
-gradle :app:testDebugUnitTest
+git clone --branch ganesh-works https://github.com/jayvee2010/swar-play.git
+cd swar-play
 ```
 
-The repository does not yet include a Gradle wrapper, APK or instrumented test report. Building requires a configured Gradle 8.9+ / Android SDK environment. CI is intended to validate the project, but its status must be checked in GitHub Actions.
+## Build and test Android
 
-## Session history, export and backend
+Open the project in Android Studio using **JDK 17**, Android SDK 35, and Gradle 8.9+. The app targets Android API 26+.
 
-Every completed session is stored on the device as an aggregate record — counts and timings
-only, never a package name, a per-prompt event log, or raw audio and video. The home screen
-offers **Show session history** (totals plus the latest session) and **Export JSON**, which
-shares the exact versioned document the backend accepts.
+```bash
+gradle :app:assembleDebug :app:testDebugUnitTest
+```
 
-The same screen has an optional **Backend sync** section: enter a backend URL (and token, if
-one is configured) and tap **Upload history to backend**. Nothing leaves the phone unless that
-button is tapped, and the `INTERNET` permission is used for nothing else.
+For easier installation, open a **green GitHub Actions Android build on `ganesh-works`**, download the `swarplay-debug-apk` artifact, extract `app-debug.apk`, and install it on a physical Android phone.
+
+**Start with the built-in test game:** enable **SwarPlay accessible game controls** under Android Accessibility Settings, return to the app, choose Accessibility Mode and tap **PLAY BUILT-IN TEST GAME**. Select a direction on the floating overlay, then select **Move / confirm**. A visible received-gesture counter helps troubleshoot actual swipe delivery. In the demo only, opt into the microphone/head-turn sensor tests with the corresponding buttons and Android permission prompts.
+
+For rehabilitation, choose **Practise Through Play**, select **Memory / recall** or **Hand opening (manual)** and configure practice limits. The recall task is interactive; the hand-opening confirmation remains a **manual simulation**.
+
+See [docs/TESTING.md](docs/TESTING.md) for the device checklist. No handset-level performance or sensor-accuracy results have been established by CI.
+
+## Local session records and backend (optional)
+
+The app stores at most **50** aggregate session records, with counters and timestamps but no raw audio/video. Users can view history, share its JSON document and, by explicit action, upload to a backend they configure. Gesture outcomes distinguish approved, Android-completed and cancelled/rejected actions.
 
 ```bash
 cd backend
-npm test        # schema, HTTP, auth and persistence tests (Node 18+, zero dependencies)
-npm start       # http://127.0.0.1:8787 — open http://127.0.0.1:8787/ for the dashboard
+npm test
+npm start
 ```
 
-Endpoints: `GET /health`, `GET /api/v1/sessions?limit=&mode=&since=&until=`,
-`GET /api/v1/sessions/summary`, `POST /api/v1/sessions`, `DELETE /api/v1/sessions`, plus a
-small browser dashboard at `/` showing totals, per-mode breakdown and recent sessions. Uploads
-are idempotent by session id, and anything that breaks the schema is rejected with `400`
-without being stored. Set `SWARPLAY_API_TOKEN` to require `Authorization: Bearer <token>` on
-every `/api/v1/*` route. See [backend/README.md](backend/README.md) for the API reference and
-the shared schema.
+The Node.js backend has **no third-party runtime dependencies**, works on Node 18+, and serves its local dashboard at `http://127.0.0.1:8787/`. It supports the shared versioned JSON schema, de-duplication, summary/filter endpoints, and optional bearer-token authentication. It is a **development/trusted-network prototype**, not an internet-facing service or clinician portal.
 
-The backend is a local/trusted-network prototype: it binds to `127.0.0.1`, has no TLS, and must
-not be exposed publicly as-is. The counts it returns are engineering logs, not medical results.
+Full API details: [backend/README.md](backend/README.md).
 
-## Architecture
+## Key architecture
 
 ```text
-Player intent → SessionController → approved one-off action → AccessibilityService → game
-                        ↑
-             optional rehabilitation plan
+Player chooses a game action
+        |
+SessionController: accessible play / optional practice policy
+        |
+Android AccessibilityService → one-off approved swipe → supported game
+        |
+Android gesture callback → local aggregate history → share / optional upload
 
-Capability assessment (future) → MappingRecommender → player approval → control profile
-Camera / speech inference (future) → candidate recognition result → SessionController
+Demo-only camera head turns or microphone tone → accessible action
+Cognitive direction recall → optional rehabilitation confirmation
+
+Future: actual capability measurement → player-approved mapping → runtime controls
+Future: clinician-approved physical / vocal exercise recognition
 ```
 
-See [Architecture & limitations](docs/ARCHITECTURE.md).
+## Current priorities
 
-## Roadmap
+1. Verify the app, overlay and sensor controls on a physical phone, and document results.
+2. Implement on-device **hand landmark/exercise recognition** and guided personal calibration.
+3. Add personalised **speech word/sound recognition**, not simply tone detection.
+4. Complete the user-approved capability-to-game mapping pipeline.
+5. Support real external games with tested profiles and a compliant cross-app camera/microphone lifecycle.
+6. Validate accessibility, privacy, latency, false activations and clinician workflows before making rehabilitation effectiveness claims.
 
-1. Validate in-game gesture dispatch and foreground detection on a real device.
-2. Integrate user-controlled CameraX/MediaPipe hand and facial landmarks.
-3. Implement guided personal calibration and stable cue re-arm.
-4. Add local vocal-cue matching and cognitive recall exercises.
-5. Build a clinic-configurable plan, authenticated therapist storage, offline performance tests, and multiple compatible-game profiles.
+Additional details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/TESTING.md](docs/TESTING.md), [BUILD_STATUS.md](BUILD_STATUS.md).
 
-No clinical efficacy claims are made by this prototype.
+**This is an engineering prototype, not a clinically validated treatment system.**
