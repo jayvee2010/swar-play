@@ -39,7 +39,7 @@
 | Safety lifecycle | STOP removes overlay and stops built-in demo sensor listeners; demo camera/audio stop on lifecycle pause | **Implemented in demo flow**; requires manual device validation |
 | Practice accounting | Separate counts for prompts, confirmations, skips, uncertain cues and approved moves | **Implemented**; these are engineering observations, not evidence of patient progress |
 | Gesture results | Android callback reconciles approved vs completed/cancelled gesture counts | **Implemented**; Android completing a gesture does **not** prove the game accepted it |
-| Session history | Store up to **50** completed aggregate session summaries locally using SharedPreferences and versioned JSON, with a three-session recap on the home screen | **Implemented on `ganesh-works`** |
+| Session history | Store up to **50** completed aggregate session summaries locally using SharedPreferences and versioned JSON, with a three-session recap on the home screen and a two-step **Clear history** erase control | **Implemented on `ganesh-works`** |
 | Export | User-initiated Android share action for versioned JSON session history | **Implemented on `ganesh-works`** |
 | Opt-in upload | User enters a backend URL and optional bearer token; explicit upload action | **Implemented on `ganesh-works`**; **no automatic sync** |
 | Backend | Dependency-free Node.js HTTP service: session ingestion, schema validation, de-duplication, filtering, totals, per-UTC-day aggregation, bearer-token option, browser dashboard with a 14-day activity chart | **Implemented on `ganesh-works`**; development/trusted-network prototype, **not** a production medical backend |

@@ -33,7 +33,13 @@ This milestone adds **a built-in 2048-style test board**, a live on-device micro
 14. The test board should receive **one move per completed head turn**. If no action occurs, check the status text and confirm only one face is visible. Extreme lighting, occlusion and certain devices may reduce reliability.
 15. Tap **STOP camera** or navigate away; camera capture must stop. This camera input is *not* available while another game's activity is foreground.
 
-## Cognitive recall practice (new)\n\n16. Back in SwarPlay, choose **Practise Through Play** and **Memory / recall**. Set a practice prompt limit and open the built-in test game.\n17. Select a direction using the floating overlay. Press **Start selected-direction recall** on the game screen. The direction appears briefly and is then hidden.\n18. After the recall delay, tap the matching direction on the game's four answer buttons. A correct response requests one game move; an incorrect answer does not. You may always use **Skip** to continue playing.\n19. The floating panel's generic **Move / confirm** button cannot bypass a memory prompt. After the prescribed limit, the game returns to accessible free play.\n20. End the session, return to the SwarPlay home screen, and tap **Show session history** to see aggregate, on-device event counts across every stored session. These are not clinical scores. Tap **Export JSON** and confirm a share sheet appears carrying a document of counts only (no package name, no audio, no video).\n\n## Rehabilitation policy checks
+## Cognitive recall practice
+
+16. Back in SwarPlay, choose **Practise Through Play** and **Memory / recall**. Set a practice prompt limit and open the built-in test game.
+17. Select a direction using the floating overlay. Press **Start selected-direction recall** on the game screen. The direction appears briefly and is then hidden.
+18. After the recall delay, tap the matching direction on the game's four answer buttons. A correct response requests one game move; an incorrect answer does not. You may always use **Skip** to continue playing.
+19. The floating panel's generic **Move / confirm** button cannot bypass a memory prompt. After the prescribed limit, the game returns to accessible free play.
+20. End the session, return to the SwarPlay home screen, and tap **Show session history** to see aggregate, on-device event counts across every stored session. These are not clinical scores. Tap **Export JSON** and confirm a share sheet appears carrying a document of counts only (no package name, no audio, no video). Then tap **Clear history**: the confirmation prompt must name how many sessions will be erased, **Cancel** must leave them intact, and **Tap again to erase history** must empty the history on this device only (**Show session history** reports `No completed sessions yet.`).\n\n## Rehabilitation policy checks
 
 21. Select **Practise Through Play** and **Hand opening (manual)**, choose a prompt limit, and start the built-in test game.
 22. Choose a direction; **Move / confirm** is a **manual simulation** of a completed hand-opening cue, NOT a validated exercise. Verify prompts, rest, skip and free-play transition. Set a prompt limit and rest cadence (e.g. rest every 2 prompts for 5 seconds), start the session and confirm the overlay shows `Rest: Ns remaining`; force-stop and reopen the app and check the chosen exercise, prompt limit and rest cadence were remembered.
@@ -41,7 +47,7 @@ This milestone adds **a built-in 2048-style test board**, a live on-device micro
 
 ## Session backend (new)
 
-24. On a machine with Node 18+, run `npm test` in `backend/`; all 27 schema, HTTP, auth and persistence tests must pass with no packages to install.
+24. On a machine with Node 18+, run `npm test` in `backend/`; all 29 schema, HTTP, auth, daily aggregation and persistence tests must pass with no packages to install.
 25. Run `npm start`, then `curl -s http://127.0.0.1:8787/health` must return `{"status":"ok","sessions":0}`. Open `http://127.0.0.1:8787/` in a browser: the dashboard should load with zeros and an empty recent-sessions row.
 26. On the phone, finish a session and open **Backend sync (optional)**. Enter the backend URL (Android emulator: `http://10.0.2.2:8787`; physical phone: the computer's LAN address) and tap **Upload history to backend**. It must report `Uploaded to backend: 1 new, 0 duplicate(s), 1 stored in total.`; tapping again must report `0 new, 1 duplicate(s)`.
 27. Refresh the dashboard: totals, the per-mode table, the 14-day activity chart and the recent-sessions row must match **Show session history** on the phone. These are engineering logs, not clinical scores.
