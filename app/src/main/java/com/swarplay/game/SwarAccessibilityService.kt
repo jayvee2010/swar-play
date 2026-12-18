@@ -73,10 +73,8 @@ class SwarAccessibilityService : AccessibilityService() {
     }
 
     fun onSwitchUp(source: SwitchSource) {
-        val released = switchRouter.release(source)
-        // Changing switch sources via the scan menu clears the router's old
-        // owner. The physical release must still re-arm the scanning engine.
-        if (released || switchRouter.pressedSource == null) scanner?.release()
+        if (!switchRouter.release(source)) return
+        scanner?.release()
         refreshScanner()
     }
 
@@ -221,7 +219,8 @@ class SwarAccessibilityService : AccessibilityService() {
         switchRouter.select(source)
         scanner = if (enableSingleSwitch) SingleSwitchScanner(
             initialIntervalMillis = intervalMillis,
-            confirmationEnabled = confirmSelections
+            confirmationEnabled = confirmSelections,
+            allowPractice = mode == PlayMode.REHABILITATION
         ).also { it.start() } else null
         session.start(mode, plan)
         showOverlay()
