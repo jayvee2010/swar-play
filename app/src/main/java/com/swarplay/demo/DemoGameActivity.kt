@@ -4,6 +4,7 @@ import android.Manifest
 import androidx.activity.ComponentActivity
 import com.swarplay.sensor.FaceCueCamera
 import com.swarplay.sensor.FaceTurnDetector
+import com.swarplay.sensor.PersonalHeadSwitch
 import com.swarplay.access.SwitchSource
 import android.content.pm.PackageManager
 import android.graphics.Canvas
@@ -38,6 +39,8 @@ class DemoGameActivity : ComponentActivity() {
     private var voiceListener: VocalCueListener? = null
     private var faceCamera: FaceCueCamera? = null
     private lateinit var cameraStatus: TextView
+    private lateinit var headCalibrationStatus: TextView
+    private val headSwitch = PersonalHeadSwitch()
     private val permissionCode = 2401
     private val cameraPermissionCode = 2402
     private val recall = RecallExercise()
@@ -149,6 +152,45 @@ class DemoGameActivity : ComponentActivity() {
             setTextColor(Color.DKGRAY)
         }
         container.addView(cameraStatus)
+        headCalibrationStatus = TextView(this).apply {
+            text = "Head switch: not calibrated. For one-switch HEAD, calibrate your comfortable movement after enabling the camera."
+            textSize = 14f
+            setTextColor(Color.rgb(79, 60, 129))
+            setPadding(0, 12, 0, 12)
+            contentDescription = text
+        }
+        container.addView(headCalibrationStatus)
+        container.addView(Button(this).apply {
+            text = "1. Capture comfortable resting position"
+            contentDescription = "Calibrate head switch: capture comfortable resting position"
+            setOnClickListener {
+                val service = SwarAccessibilityService.active
+                if (faceCamera == null || service?.isSingleSwitchEnabled != true ||
+                    service.chosenSwitchSource != SwitchSource.HEAD) {
+                    headCalibrationStatus.text = "First select single-switch HEAD on the home screen and enable the camera."
+                } else {
+                    headSwitch.startRest()
+                    headCalibrationStatus.text = "Resting baseline: keep your head comfortably still; no movement is required."
+                }
+            }
+        })
+        container.addView(Button(this).apply {
+            text = "2. Capture one small comfortable head turn"
+            contentDescription = "Calibrate head switch: capture a small comfortable head turn"
+            setOnClickListener {
+                val started = headSwitch.startMovement()
+                headCalibrationStatus.text = if (started) {
+                    "Move gently toward whichever side feels comfortable, without stretching."
+                } else "Capture resting position first; wait until the first stage has finished."
+            }
+        })
+        container.addView(Button(this).apply {
+            text = "Reset head calibration"
+            setOnClickListener {
+                headSwitch.reset()
+                headCalibrationStatus.text = "Calibration reset. Touch ACTIVATE remains available."
+            }
+        })
         container.addView(Button(this).apply {
             text = "Enable head turns (experimental)"
             setOnClickListener {
@@ -233,29 +275,52 @@ class DemoGameActivity : ComponentActivity() {
     private fun startCamera() {
         stopCamera()
         cameraStatus.text = "Starting front camera..."
+        headCalibrationStatus.text = "For HEAD scanning, record rest and one comfortable movement before any sensor switch can activate."
         faceCamera = FaceCueCamera(
             activity = this,
             onTurn = { turn ->
                 runOnUiThread {
+                    val bridge = SwarAccessibilityService.active
+                    // In one-switch mode the fixed-angle left/right detector
+                    // MUST NOT generate actions. Only the individually
+                    // calibrated, explicitly armed switch may generate a pulse.
+                    if (bridge?.isSingleSwitchEnabled == true) return@runOnUiThread
                     val direction = if (turn == FaceTurnDetector.Turn.LEFT)
                         GameAction.LEFT else GameAction.RIGHT
-                    val bridge = SwarAccessibilityService.active
-                    val submitted = if (bridge?.isSingleSwitchEnabled == true) {
-                        bridge.onSwitchPulse(SwitchSource.HEAD)
-                    } else bridge?.moveFromHeadTurn(direction) ?: false
-                    cameraStatus.text = if (submitted) {
-                        if (bridge?.isSingleSwitchEnabled == true) "Head turn registered as one switch event."
-                        else "Head turn detected: ${direction.name}. Move submitted."
-                    } else "Head turn detected; choose HEAD as switch source or check game mode."
+                    val submitted = bridge?.moveFromHeadTurn(direction) ?: false
+                    cameraStatus.text = if (submitted)
+                        "Head turn detected: ${direction.name}. Move submitted."
+                    else "Head turn detected, but no accessible move was sent."
                 }
             },
-            onStatus = { msg -> runOnUiThread { cameraStatus.text = msg } }
+            onStatus = { msg -> runOnUiThread { cameraStatus.text = msg } },
+            onObservation = { yaw, oneFace ->
+                runOnUiThread {
+                    val bridge = SwarAccessibilityService.active
+                    if (bridge?.isSingleSwitchEnabled != true ||
+                        bridge.chosenSwitchSource != SwitchSource.HEAD) return@runOnUiThread
+                    val triggered = headSwitch.observe(yaw, oneFace)
+                    val progress = if (headSwitch.targetCount > 0)
+                        " (${headSwitch.sampleCount}/${headSwitch.targetCount} frames)"
+                    else ""
+                    headCalibrationStatus.text = headSwitch.message + progress
+                    if (triggered) {
+                        val accepted = bridge.onSwitchPulse(SwitchSource.HEAD)
+                        cameraStatus.text = if (accepted)
+                            "Calibrated head switch: scanner selection registered."
+                        else "Switch event ignored; check the game and session state."
+                    }
+                }
+            }
         ).also { it.start() }
     }
 
     private fun stopCamera() {
         faceCamera?.close()
         faceCamera = null
+        headSwitch.reset()
+        if (::headCalibrationStatus.isInitialized)
+            headCalibrationStatus.text = "Head switch disarmed; calibrate again when the camera is enabled."
     }
 
     private fun stopVoice() {
