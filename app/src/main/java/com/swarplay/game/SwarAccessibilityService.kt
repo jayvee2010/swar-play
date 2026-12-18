@@ -65,6 +65,14 @@ class SwarAccessibilityService : AccessibilityService() {
             allowedProfile?.packageName != packageName) return false
         if (foregroundPackage != allowedProfile?.packageName ||
             session.state == SessionController.State.STOPPED || gestureInFlight) return false
+        if (source == SwitchSource.TOUCH &&
+            switchRouter.pressedSource != null &&
+            switchRouter.pressedSource != SwitchSource.TOUCH) {
+            // A deliberate on-screen backup can regain control even if a
+            // detector incorrectly remains held. No gesture is dispatched.
+            switchRouter.reset()
+            activeScanner.release()
+        }
         if (!switchRouter.press(source)) return false
         val effect = activeScanner.press()
         if (effect != null) handleSwitchEffect(effect)
@@ -356,8 +364,9 @@ class SwarAccessibilityService : AccessibilityService() {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = 40
+            gravity = (if (scanner != null) Gravity.BOTTOM else Gravity.TOP) or
+                Gravity.CENTER_HORIZONTAL
+            y = (resources.displayMetrics.density * 12).toInt()
         }
         manager.addView(panel, params)
         wm = manager
