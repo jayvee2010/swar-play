@@ -30,6 +30,12 @@ class SessionHistory(private val maxEntries: Int = MAX_ENTRIES) {
 
     fun latest(): SessionSummary? = items.lastOrNull()
 
+    /** The newest [limit] sessions, newest first; used for compact on-screen recaps. */
+    fun recent(limit: Int = 5): List<SessionSummary> {
+        require(limit > 0) { "limit must be positive" }
+        return items.takeLast(limit).reversed()
+    }
+
     val size: Int get() = items.size
 
     fun isEmpty(): Boolean = items.isEmpty()

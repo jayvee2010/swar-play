@@ -72,6 +72,23 @@ class SessionHistoryTest {
         assertEquals(3_500L, totals.totalDurationMillis)
     }
 
+    @Test fun recentReturnsNewestFirstAndCapped() {
+        val history = SessionHistory()
+        history.record(summary("one"))
+        history.record(summary("two"))
+        history.record(summary("three"))
+        assertEquals(listOf("three", "two", "one"), history.recent(3).map { it.id })
+        assertEquals(listOf("three", "two"), history.recent(2).map { it.id })
+        assertEquals(listOf("three", "two", "one"), history.recent(10).map { it.id })
+        assertTrue(SessionHistory().recent().isEmpty())
+        try {
+            history.recent(0)
+            fail("expected an IllegalArgumentException")
+        } catch (expected: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+
     @Test fun clearEmptiesHistoryAndTotals() {
         val history = SessionHistory()
         history.record(summary("a", prompts = 5, moves = 5))

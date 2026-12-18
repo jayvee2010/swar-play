@@ -218,6 +218,12 @@ class MainActivity : ComponentActivity() {
                             if (latest != null) {
                                 append("Latest: ${latest.mode.name} ending ${formatTimestamp(latest.endedAtMillis)}. ")
                             }
+                            append("\n")
+                            history.recent(3).forEach { s ->
+                                append("• ${s.mode.name} ${formatTimestamp(s.endedAtMillis)} — ")
+                                append("${s.durationMillis / 1000}s, ${s.promptsUsed} prompts, ")
+                                append("${s.completedMoves} sent, ${s.cancelledMoves} failed\n")
+                            }
                             append("These are engineering logs, not medical results.")
                         }
                     }
