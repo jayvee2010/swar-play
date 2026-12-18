@@ -124,9 +124,28 @@ class MainActivity : ComponentActivity() {
                     message = "Test board launched. Use overlay arrows then Move/confirm."
                 }
             }) { Text("PLAY BUILT-IN TEST GAME") }
-            OutlinedButton(onClick = {
-                startActivity(Intent(this@MainActivity, com.swarplay.mediapipe.MediaPipeLabActivity::class.java))
-            }) { Text("Hand & Head Tracking (MediaPipe)") }
+            Button(
+                onClick = {
+                    startActivity(
+                        com.swarplay.mediapipe.SwarPlayPracticeActivity.createIntent(
+                            this@MainActivity,
+                            com.swarplay.mediapipe.SwarPlayPracticeActivity.MODULE_HAND
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Play 2048 · Hand Movement (MediaPipe)") }
+            Button(
+                onClick = {
+                    startActivity(
+                        com.swarplay.mediapipe.SwarPlayPracticeActivity.createIntent(
+                            this@MainActivity,
+                            com.swarplay.mediapipe.SwarPlayPracticeActivity.MODULE_HEAD
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Play 2048 · Head Movement (MediaPipe)") }
             HorizontalDivider()
             Text("4 · External game (experimental)", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(

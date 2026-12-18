@@ -21,6 +21,10 @@
         </activity>
         <activity android:name=".demo.DemoGameActivity" android:exported="false" />
         <activity
+            android:name=".mediapipe.SwarPlayPracticeActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        <activity
             android:name=".mediapipe.MediaPipeLabActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
