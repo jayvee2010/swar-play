@@ -45,7 +45,8 @@ invariant that raw camera and microphone recordings are never persisted.
 - The home screen renders totals and can share the document via `ACTION_SEND`.
 - `backend/` — a dependency-free Node.js service that validates the same schema, stores
   sessions de-duplicated by id, and serves aggregates over HTTP, with optional bearer-token
-  auth, filters, per-mode totals, a browser dashboard at `/` and one-line request logging.
+  auth, filters, per-mode and per-UTC-day totals, a browser dashboard at `/` with a 14-day
+  activity chart and one-line request logging.
 - **Opt-in upload:** the home screen can POST the same export document to a user-entered
   backend URL, optionally with a bearer token. `core/UploadTarget` validates the URL and
   `core/UploadResponse` maps HTTP results to messages — both pure Kotlin and unit tested

@@ -39,10 +39,10 @@
 | Safety lifecycle | STOP removes overlay and stops built-in demo sensor listeners; demo camera/audio stop on lifecycle pause | **Implemented in demo flow**; requires manual device validation |
 | Practice accounting | Separate counts for prompts, confirmations, skips, uncertain cues and approved moves | **Implemented**; these are engineering observations, not evidence of patient progress |
 | Gesture results | Android callback reconciles approved vs completed/cancelled gesture counts | **Implemented**; Android completing a gesture does **not** prove the game accepted it |
-| Session history | Store up to **50** completed aggregate session summaries locally using SharedPreferences and versioned JSON | **Implemented on `ganesh-works`** |
+| Session history | Store up to **50** completed aggregate session summaries locally using SharedPreferences and versioned JSON, with a three-session recap on the home screen | **Implemented on `ganesh-works`** |
 | Export | User-initiated Android share action for versioned JSON session history | **Implemented on `ganesh-works`** |
 | Opt-in upload | User enters a backend URL and optional bearer token; explicit upload action | **Implemented on `ganesh-works`**; **no automatic sync** |
-| Backend | Dependency-free Node.js HTTP service: session ingestion, schema validation, de-duplication, filtering, totals, bearer-token option, browser dashboard | **Implemented on `ganesh-works`**; development/trusted-network prototype, **not** a production medical backend |
+| Backend | Dependency-free Node.js HTTP service: session ingestion, schema validation, de-duplication, filtering, totals, per-UTC-day aggregation, bearer-token option, browser dashboard with a 14-day activity chart | **Implemented on `ganesh-works`**; development/trusted-network prototype, **not** a production medical backend |
 | Saved rehabilitation settings | Local storage/restore of exercise, prompt limit, rest cadence and rest duration with validation | **Implemented on `ganesh-works`** |
 | Automated checks | Android build/JVM unit tests, backend Node tests and debug APK artifact in GitHub Actions | **Implemented**; see CI section |
 
@@ -97,7 +97,7 @@ The `MappingRecommender` and `PersonalCueCalibrator` also exist, but the product
 ## 5. Testing and build verification
 
 - **Latest checked combined-branch Android workflow:** [GitHub Actions successful run #50159613417](https://github.com/jayvee2010/swar-play/actions/runs/50159613417), head `f79af95ed1` on `ganesh-works`. The workflow includes Android `assembleDebug` + `testDebugUnitTest`, backend `node --test`, and debug APK artifact upload.
-- **Tests implemented:** Kotlin/JVM session policy, mapping, personalised cue utilities, head turns, tone detection, cognitive recall, session history/JSON, gesture reconciliation, plan persistence helpers, upload response/URL handling; backend schema, routes, authentication and storage.
+- **Tests implemented:** Kotlin/JVM session policy, mapping, personalised cue utilities, head turns, tone detection, cognitive recall, session history/JSON, recent-session recap, gesture reconciliation, plan persistence helpers, upload response/URL handling; backend schema, routes, authentication, daily aggregation and storage.
 - **Not verified by CI:** successful gameplay on a real Android device; camera/microphone recognition reliability; accessibility gesture acceptance by third-party games; real-world false-positive rates, energy use and latency; offline clinical performance.
 - **To test:** get the `swarplay-debug-apk` artifact from a successful run on `ganesh-works`, install on a physical Android phone, follow [docs/TESTING.md](docs/TESTING.md), and record actual results. For the backend, use `cd backend && npm test && npm start`.
 

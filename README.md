@@ -66,7 +66,7 @@ npm test
 npm start
 ```
 
-The Node.js backend has **no third-party runtime dependencies**, works on Node 18+, and serves its local dashboard at `http://127.0.0.1:8787/`. It supports the shared versioned JSON schema, de-duplication, summary/filter endpoints, and optional bearer-token authentication. It is a **development/trusted-network prototype**, not an internet-facing service or clinician portal.
+The Node.js backend has **no third-party runtime dependencies**, works on Node 18+, and serves its local dashboard at `http://127.0.0.1:8787/` with totals, a 14-day activity chart, per-mode breakdown and recent sessions. It supports the shared versioned JSON schema, de-duplication, summary/filter endpoints, per-UTC-day activity aggregation and optional bearer-token authentication. It is a **development/trusted-network prototype**, not an internet-facing service or clinician portal.
 
 Full API details: [backend/README.md](backend/README.md).
 
