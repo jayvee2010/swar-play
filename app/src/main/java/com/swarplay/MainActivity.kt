@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         var suggestions by remember { mutableStateOf(emptyList<Mapping>()) }
         var approved by remember { mutableStateOf(false) }
         var historyText by remember { mutableStateOf("No completed sessions yet.") }
+        var confirmClearHistory by remember { mutableStateOf(false) }
         var backendUrl by remember { mutableStateOf("") }
         var backendToken by remember { mutableStateOf("") }
         var backendText by remember { mutableStateOf("No upload attempted.") }
@@ -243,6 +244,30 @@ class MainActivity : ComponentActivity() {
                         historyText = "Prepared ${history.size} session(s): aggregate counts only."
                     }
                 }) { Text("Export JSON") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (confirmClearHistory) {
+                    Button(onClick = {
+                        SessionSummaryStore(this@MainActivity).clear()
+                        confirmClearHistory = false
+                        historyText = "Session history erased from this device."
+                    }) { Text("Tap again to erase history") }
+                    OutlinedButton(onClick = {
+                        confirmClearHistory = false
+                        historyText = "Erase cancelled."
+                    }) { Text("Cancel") }
+                } else {
+                    OutlinedButton(onClick = {
+                        val history = SessionSummaryStore(this@MainActivity).history()
+                        if (history.isEmpty()) {
+                            historyText = "No completed sessions to erase."
+                        } else {
+                            confirmClearHistory = true
+                            historyText = "Erase ${history.size} session(s) from this device? " +
+                                "Exported or uploaded copies are not affected."
+                        }
+                    }) { Text("Clear history") }
+                }
             }
             Text(historyText)
             HorizontalDivider()
