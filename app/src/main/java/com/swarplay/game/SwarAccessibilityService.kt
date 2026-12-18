@@ -73,9 +73,33 @@ class SwarAccessibilityService : AccessibilityService() {
     }
 
     fun onSwitchUp(source: SwitchSource) {
-        if (!switchRouter.release(source)) return
-        scanner?.release()
+        val released = switchRouter.release(source)
+        // Changing switch sources via the scan menu clears the router's old
+        // owner. The physical release must still re-arm the scanning engine.
+        if (released || switchRouter.pressedSource == null) scanner?.release()
         refreshScanner()
+    }
+
+    /**
+     * Optional tested keyboard/USB/Bluetooth switch path. Only consumes a
+     * small allowlist of select keys, when this source is explicitly chosen
+     * and the approved game is foreground. Otherwise keys pass through.
+     */
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (scanner == null || switchRouter.selectedSource != SwitchSource.EXTERNAL_SWITCH ||
+            foregroundPackage != allowedProfile?.packageName) return false
+        val supported = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+            event.keyCode == KeyEvent.KEYCODE_ENTER ||
+            event.keyCode == KeyEvent.KEYCODE_SPACE ||
+            event.keyCode == KeyEvent.KEYCODE_BUTTON_A
+        if (!supported) return false
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
+                onSwitchDown(SwitchSource.EXTERNAL_SWITCH)
+            }
+            KeyEvent.ACTION_UP -> onSwitchUp(SwitchSource.EXTERNAL_SWITCH)
+        }
+        return true
     }
 
     /** For detectors that already enforce stable crossing and return-to-neutral. */
