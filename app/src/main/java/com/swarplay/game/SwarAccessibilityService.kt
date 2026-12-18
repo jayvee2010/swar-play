@@ -210,7 +210,8 @@ class SwarAccessibilityService : AccessibilityService() {
         enableSingleSwitch: Boolean = false,
         source: SwitchSource = SwitchSource.TOUCH,
         intervalMillis: Long = 1400,
-        confirmSelections: Boolean = false
+        confirmSelections: Boolean = false,
+        directionOrder: List<GameAction> = listOf(GameAction.LEFT, GameAction.UP, GameAction.RIGHT, GameAction.DOWN)
     ) {
         stopControls()
         sessionEpoch++
@@ -220,7 +221,8 @@ class SwarAccessibilityService : AccessibilityService() {
         scanner = if (enableSingleSwitch) SingleSwitchScanner(
             initialIntervalMillis = intervalMillis,
             confirmationEnabled = confirmSelections,
-            allowPractice = mode == PlayMode.REHABILITATION
+            allowPractice = mode == PlayMode.REHABILITATION,
+            directionOrder = directionOrder
         ).also { it.start() } else null
         session.start(mode, plan)
         showOverlay()
