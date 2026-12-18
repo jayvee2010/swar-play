@@ -163,6 +163,11 @@ class SingleSwitchScanner(
         switchTo(Page.PRACTICE)
     }
 
+    /** A separate approved practice detector may dispatch the pending move. */
+    fun awaitingGestureOutcome() {
+        if (page == Page.PRACTICE) switchTo(Page.WAITING)
+    }
+
     /** Called only when Android returns an outcome (or refuses dispatch). */
     fun dispatchFinished() {
         if (page != Page.WAITING) return
