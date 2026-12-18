@@ -19,8 +19,8 @@ class SwitchInputRouter(
         private set
 
     fun select(source: SwitchSource) {
+        // Keep ownership of a held edge until its real release arrives.
         selectedSource = source
-        pressedSource = null
     }
 
     fun press(source: SwitchSource): Boolean {
