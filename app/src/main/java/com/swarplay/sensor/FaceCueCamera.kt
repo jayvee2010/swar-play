@@ -77,7 +77,10 @@ class FaceCueCamera(
                     )
                     if (event != null) onTurn(event)
                 }
-                .addOnFailureListener { onStatus("Face detection temporarily unavailable.") }
+                .addOnFailureListener {
+                    onObservation(null, false)
+                    onStatus("Face detection temporarily unavailable. Switch disarmed.")
+                }
                 .addOnCompleteListener { proxy.close() }
         } catch (e: Exception) {
             proxy.close()
