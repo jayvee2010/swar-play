@@ -11,7 +11,7 @@ import com.swarplay.core.GameAction
  * repeat, including when the menu changes or a gesture finishes.
  */
 class SingleSwitchScanner(
-    private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
     initialIntervalMillis: Long = 1400,
     private val confirmationEnabled: Boolean = false,
     private val allowPractice: Boolean = false,
