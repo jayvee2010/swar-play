@@ -167,11 +167,46 @@ test('GET filters by mode and time window and summary honours the same filters',
   assert.equal((await fetch(`${baseUrl}/api/v1/sessions/summary?mode=THERAPY`)).status, 400);
 });
 
+test('GET /api/v1/sessions/daily groups by UTC day and honours filters', async () => {
+  const hour = 3_600_000;
+  const post = (session) => fetch(`${baseUrl}/api/v1/sessions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(session)
+  });
+  const dayOne = Date.UTC(2026, 11, 16, 10);
+  const dayTwo = Date.UTC(2026, 11, 17, 10);
+  await post({ ...fixture.sessions[0], id: 'd1', started_at: dayOne, ended_at: dayOne + hour });
+  await post({ ...fixture.sessions[0], id: 'd2', mode: 'ACCESSIBILITY', started_at: dayOne + 2 * hour, ended_at: dayOne + 3 * hour });
+  await post({ ...fixture.sessions[0], id: 'd3', started_at: dayTwo, ended_at: dayTwo + hour });
+  await post({ ...fixture.sessions[0], id: 'd4', started_at: dayTwo + 2 * hour, ended_at: dayTwo + 3 * hour });
+
+  const all = await (await fetch(`${baseUrl}/api/v1/sessions/daily`)).json();
+  assert.deepEqual(all.days.map((d) => d.date), ['2026-12-16', '2026-12-17']);
+  assert.deepEqual(all.days.map((d) => d.sessions), [2, 2]);
+  assert.equal(all.days[0].completed_moves, 6);
+  assert.equal(all.days[0].cancelled_moves, 2);
+
+  const rehab = await (await fetch(`${baseUrl}/api/v1/sessions/daily?mode=REHABILITATION`)).json();
+  assert.deepEqual(rehab.days.map((d) => d.sessions), [1, 2]);
+
+  const windowed = await (await fetch(`${baseUrl}/api/v1/sessions/daily?since=${dayTwo}`)).json();
+  assert.deepEqual(windowed.days.map((d) => d.date), ['2026-12-17']);
+
+  const refused = await fetch(`${baseUrl}/api/v1/sessions/daily`, { method: 'DELETE' });
+  assert.equal(refused.status, 405);
+  assert.equal(refused.headers.get('allow'), 'GET');
+  assert.equal((await fetch(`${baseUrl}/api/v1/sessions/daily?mode=THERAPY`)).status, 400);
+});
+
 test('GET / serves the dashboard page and rejects other methods', async () => {
   const response = await fetch(`${baseUrl}/`);
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /text\/html/);
-  assert.match(await response.text(), /SwarPlay session backend/);
+  const html = await response.text();
+  assert.match(html, /SwarPlay session backend/);
+  assert.match(html, /Daily activity/);
+  assert.match(html, /api\/v1\/sessions\/daily/);
 
   const refused = await fetch(`${baseUrl}/`, { method: 'POST' });
   assert.equal(refused.status, 405);
@@ -273,6 +308,8 @@ test('with a token configured, /api/v1/* requires a matching bearer token', asyn
     const denied = await fetch(`${url}/api/v1/sessions/summary`);
     assert.equal(denied.status, 401);
     assert.equal(denied.headers.get('www-authenticate'), 'Bearer');
+
+    assert.equal((await fetch(`${url}/api/v1/sessions/daily`)).status, 401);
 
     const wrong = await fetch(`${url}/api/v1/sessions`, { headers: { Authorization: 'Bearer wrong' } });
     assert.equal(wrong.status, 401);

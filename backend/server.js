@@ -9,6 +9,7 @@
  *   GET    /api/v1/sessions           stored sessions, newest first
  *                                     filters: limit, mode, since, until
  *   GET    /api/v1/sessions/summary   aggregate totals with a per-mode breakdown; same filters
+ *   GET    /api/v1/sessions/daily     per-UTC-day aggregates, oldest first; same filters
  *   POST   /api/v1/sessions           store an export document, an array or one session
  *   DELETE /api/v1/sessions           delete every stored session
  *
@@ -31,7 +32,8 @@ const {
   ValidationError,
   StatusError,
   parsePayload,
-  totalsFor
+  totalsFor,
+  dailyTotalsFor
 } = require('./lib/session-store');
 
 const DEFAULT_PORT = 8787;
@@ -196,6 +198,12 @@ async function route(req, res, store, options) {
   if (pathname === '/api/v1/sessions/summary') {
     if (req.method !== 'GET') throw methodNotAllowed(req, pathname);
     return sendJson(res, 200, totalsFor(store.query({ limit: 0, ...parseFilters(url) })));
+  }
+
+  if (pathname === '/api/v1/sessions/daily') {
+    if (req.method !== 'GET') throw methodNotAllowed(req, pathname);
+    const days = dailyTotalsFor(store.query({ limit: 0, ...parseFilters(url) }));
+    return sendJson(res, 200, { days });
   }
 
   throw new StatusError(404, `no route for ${pathname}`);

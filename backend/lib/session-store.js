@@ -168,6 +168,26 @@ function totalsFor(sessions) {
   return totals;
 }
 
+/** UTC calendar date of a millisecond timestamp, e.g. `2026-12-18`. */
+function dayKey(millis) {
+  return new Date(millis).toISOString().slice(0, 10);
+}
+
+/**
+ * Groups sessions by the UTC date they started and returns one aggregate per day,
+ * oldest first. Days without sessions are omitted, so the result is sparse.
+ */
+function dailyTotalsFor(sessions) {
+  const days = new Map();
+  for (const session of sessions) {
+    const key = dayKey(session.started_at);
+    if (!days.has(key)) days.set(key, emptyTotals());
+    addToTotals(days.get(key), session);
+  }
+  return Array.from(days, ([date, totals]) => ({ date, ...totals }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
 /** De-duplicating, bounded, file-backed collection of session entries. */
 class SessionStore {
   constructor({ filePath, maxSessions = 1000 } = {}) {
@@ -280,5 +300,6 @@ module.exports = {
   validateSession,
   parsePayload,
   totalsFor,
+  dailyTotalsFor,
   SessionStore
 };

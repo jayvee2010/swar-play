@@ -11,6 +11,7 @@ const {
   validateSession,
   parsePayload,
   totalsFor,
+  dailyTotalsFor,
   SessionStore
 } = require('../lib/session-store');
 const fixture = require('../fixtures/sample-export.json');
@@ -145,6 +146,32 @@ test('totals aggregate every stored session and break them down by mode', () => 
     total_duration_ms: 6015,
     by_mode: { ACCESSIBILITY: accessibility, REHABILITATION: rehabilitation }
   });
+});
+
+test('dailyTotalsFor groups sessions by UTC start date, oldest first', () => {
+  const hour = 3_600_000;
+  const days = dailyTotalsFor([
+    { ...validSession, id: 'b', started_at: Date.UTC(2026, 11, 17, 23), ended_at: Date.UTC(2026, 11, 17, 23) + hour },
+    { ...validSession, id: 'a', started_at: Date.UTC(2026, 11, 16, 9), ended_at: Date.UTC(2026, 11, 16, 9) + hour },
+    {
+      ...validSession, id: 'c', mode: 'ACCESSIBILITY', prompts_used: 0, confirmed_cues: 0,
+      skipped_cues: 0, approved_moves: 5, started_at: Date.UTC(2026, 11, 17, 8),
+      ended_at: Date.UTC(2026, 11, 17, 8) + hour
+    }
+  ]);
+  assert.deepEqual(days.map((day) => day.date), ['2026-12-16', '2026-12-17']);
+  assert.equal(days[0].sessions, 1);
+  assert.equal(days[0].prompts_used, 3);
+  assert.equal(days[0].completed_moves, 3);
+  assert.equal(days[0].cancelled_moves, 1);
+  assert.equal(days[0].total_duration_ms, hour);
+  assert.equal(days[1].sessions, 2);
+  assert.equal(days[1].prompts_used, 3);
+  assert.equal(days[1].approved_moves, 9);
+  assert.equal(days[1].completed_moves, 6);
+  assert.equal(days[1].cancelled_moves, 2);
+  assert.equal(days[1].total_duration_ms, 2 * hour);
+  assert.deepEqual(dailyTotalsFor([]), []);
 });
 
 test('query filters by mode and time window', () => {

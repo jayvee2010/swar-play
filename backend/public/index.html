@@ -19,6 +19,12 @@
   .card .k { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: #94a3b8; }
   .card .v { font-size: 1.45rem; font-weight: 700; margin-top: 4px; }
   .table-wrap { overflow-x: auto; border-radius: 10px; }
+  .daily { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
+  .day { display: flex; align-items: center; gap: 10px; font-size: .8rem; color: #94a3b8; }
+  .day .label { width: 92px; flex: none; }
+  .day .track { flex: 1; height: 10px; background: #1e293b; border-radius: 5px; overflow: hidden; }
+  .day .bar { display: block; height: 100%; background: #d9f970; border-radius: 5px; }
+  .day .val { flex: none; color: #e2e8f0; }
   table { width: 100%; border-collapse: collapse; font-size: .84rem; background: #1e293b; border-radius: 10px; overflow: hidden; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #334155; white-space: nowrap; }
   th { color: #94a3b8; font-weight: 600; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; }
@@ -40,6 +46,8 @@
   </div>
   <div id="error" class="err" role="alert"></div>
   <section class="cards" id="cards"></section>
+  <h2>Daily activity</h2>
+  <div id="daily" class="daily"></div>
   <h2>By mode</h2>
   <div class="table-wrap">
   <table id="modes">
@@ -104,10 +112,12 @@
     sessionStorage.setItem('swarplay_token', tokenInput.value.trim());
     Promise.all([
       api('/api/v1/sessions/summary'),
-      api('/api/v1/sessions?limit=25')
+      api('/api/v1/sessions?limit=25'),
+      api('/api/v1/sessions/daily')
     ]).then(function (results) {
       var summary = results[0];
       var listing = results[1];
+      var daily = results[2].days;
 
       $('cards').replaceChildren(
         card('Sessions', summary.sessions),
@@ -120,6 +130,36 @@
         card('Failed', summary.cancelled_moves),
         card('Play time', fmtDuration(summary.total_duration_ms))
       );
+
+      var dailyBox = $('daily');
+      dailyBox.replaceChildren();
+      var recentDays = daily.slice(-14);
+      if (recentDays.length === 0) {
+        var none = document.createElement('p');
+        none.className = 'muted';
+        none.textContent = 'No sessions stored yet.';
+        dailyBox.appendChild(none);
+      } else {
+        var peak = Math.max.apply(null, recentDays.map(function (d) { return d.sessions; }));
+        recentDays.forEach(function (d) {
+          var row = document.createElement('div');
+          row.className = 'day';
+          var label = document.createElement('span');
+          label.className = 'label';
+          label.textContent = d.date;
+          var track = document.createElement('span');
+          track.className = 'track';
+          var bar = document.createElement('span');
+          bar.className = 'bar';
+          bar.style.width = Math.max(2, Math.round((d.sessions / peak) * 100)) + '%';
+          track.appendChild(bar);
+          var val = document.createElement('span');
+          val.className = 'val';
+          val.textContent = d.sessions + ' session(s) · ' + d.completed_moves + ' sent · ' + d.cancelled_moves + ' failed';
+          row.append(label, track, val);
+          dailyBox.appendChild(row);
+        });
+      }
 
       var modeBody = $('modes').querySelector('tbody');
       modeBody.replaceChildren();
