@@ -173,10 +173,10 @@ private fun SwarPlayPracticeRoot(
 
     fun saveSessionIfNeeded(reason: String) {
         if (sessionSaved) return
-        val started = session.startedAtMillis ?: return
-        val snap = SessionSummary.from(session, started, System.currentTimeMillis())
+        if (session.startedAtMillis == null) return
+        val snap = SessionSummary.from(session, endedAtMillis = System.currentTimeMillis())
         summarySnapshot = snap
-        summaryStore.save(snap)
+        summaryStore.append(snap)
         sessionSaved = true
         statusMessage = "$reason Session saved to history."
     }
