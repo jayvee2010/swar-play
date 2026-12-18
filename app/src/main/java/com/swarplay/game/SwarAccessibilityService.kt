@@ -5,6 +5,9 @@ import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.Looper
+import android.view.KeyEvent
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -14,6 +17,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.swarplay.core.*
 import com.swarplay.data.SessionSummaryStore
+import com.swarplay.access.SingleSwitchScanner
+import com.swarplay.access.SwitchSource
+import com.swarplay.access.SwitchInputRouter
 
 /**
  * Explicitly user-enabled cross-app input bridge. No autonomous gameplay:
@@ -31,6 +37,135 @@ class SwarAccessibilityService : AccessibilityService() {
     private var foregroundPackage: String? = null
     private var gestureInFlight = false
     private var demoBoardRegion: Rect? = null
+    private var scanner: SingleSwitchScanner? = null
+    private val switchRouter = SwitchInputRouter()
+    private var scanTitle: TextView? = null
+    private var scanDetails: TextView? = null
+    private var scanButton: Button? = null
+    private val scanHandler = Handler(Looper.getMainLooper())
+    private var sessionEpoch: Long = 0
+    private val scanTicker = object : Runnable {
+        override fun run() {
+            val activeScanner = scanner ?: return
+            if (foregroundPackage == allowedProfile?.packageName &&
+                session.state != SessionController.State.STOPPED) {
+                if (activeScanner.tick()) refreshScanner()
+            }
+            scanHandler.postDelayed(this, 100L)
+        }
+    }
+
+    val isSingleSwitchEnabled: Boolean get() = scanner != null
+    val chosenSwitchSource: SwitchSource get() = switchRouter.selectedSource
+
+    /** For teammates: feed edges from one user-approved/calibrated source. */
+    fun onSwitchDown(source: SwitchSource): Boolean {
+        val activeScanner = scanner ?: return false
+        if (source != SwitchSource.TOUCH &&
+            allowedProfile?.packageName != packageName) return false
+        if (foregroundPackage != allowedProfile?.packageName ||
+            session.state == SessionController.State.STOPPED || gestureInFlight) return false
+        if (!switchRouter.press(source)) return false
+        val effect = activeScanner.press()
+        if (effect != null) handleSwitchEffect(effect)
+        refreshScanner()
+        return true
+    }
+
+    fun onSwitchUp(source: SwitchSource) {
+        if (!switchRouter.release(source)) return
+        scanner?.release()
+        refreshScanner()
+    }
+
+    /** For detectors that already enforce stable crossing and return-to-neutral. */
+    fun onSwitchPulse(source: SwitchSource): Boolean {
+        val triggered = onSwitchDown(source)
+        if (triggered) onSwitchUp(source)
+        return triggered
+    }
+
+    private fun refreshScanner() {
+        val s = scanner ?: return
+        val active = s.highlighted
+        val statusText = when (s.page) {
+            SingleSwitchScanner.Page.WAITING -> "Move sent to Android. No repeated activation."
+            SingleSwitchScanner.Page.PRACTICE -> "Pending ${s.pendingDirection}: choose fallback, end practice, or STOP."
+            SingleSwitchScanner.Page.PAUSED -> "PAUSED — scan Resume or STOP."
+            SingleSwitchScanner.Page.CONFIRM -> "Confirm selected ${s.pendingDirection}, cancel, or STOP."
+            else -> "Scan ${s.page.name.lowercase()} at ${s.intervalMillis} ms/item."
+        }
+        scanTitle?.text = active?.let { "▶ ${it.name.replace('_', ' ')}" }
+            ?: when (s.page) {
+                SingleSwitchScanner.Page.WAITING -> "WAITING FOR SWIPE"
+                else -> s.page.name
+            }
+        scanDetails?.text = statusText + " Input: ${switchRouter.selectedSource.name}. Large button always works."
+        scanButton?.isEnabled = s.page != SingleSwitchScanner.Page.WAITING &&
+            s.page != SingleSwitchScanner.Page.STOPPED
+    }
+
+    private fun handleSwitchEffect(effect: SingleSwitchScanner.Effect) {
+        val s = scanner ?: return
+        when (effect) {
+            is SingleSwitchScanner.Effect.SelectDirection,
+            is SingleSwitchScanner.Effect.CommitDirection -> {
+                val action = when (effect) {
+                    is SingleSwitchScanner.Effect.SelectDirection -> effect.direction
+                    is SingleSwitchScanner.Effect.CommitDirection -> effect.direction
+                    else -> return
+                }
+                if (!gameIsReady()) {
+                    s.dispatchFinished()
+                    refreshOverlay("Game not foreground; no action issued.")
+                } else if (session.state == SessionController.State.AWAITING_CUE &&
+                    effect is SingleSwitchScanner.Effect.CommitDirection) {
+                    if (session.pendingAction == action) {
+                        dispatchApproved(session.skipAndMove())
+                    } else {
+                        s.dispatchFinished()
+                    }
+                } else if (session.choose(action)) {
+                    if (session.state == SessionController.State.AWAITING_CUE) {
+                        s.awaitPractice()
+                        refreshOverlay("Practice pending: scan Play Move, Cancel, End Practice, Pause, Stop.")
+                    } else {
+                        dispatchApproved(session.accessibleMove())
+                    }
+                } else {
+                    s.dispatchFinished()
+                    refreshOverlay("Move unavailable during rest. Pause or end practice.")
+                }
+            }
+            SingleSwitchScanner.Effect.CancelMove -> {
+                session.cancelPending()
+                refreshOverlay("Pending move cancelled; no swipe sent.")
+            }
+            SingleSwitchScanner.Effect.EndPractice -> {
+                session.endPractice()
+                refreshOverlay("Practice ended. Free Play remains active.")
+            }
+            SingleSwitchScanner.Effect.Pause -> {
+                session.pause()
+                refreshOverlay("Session paused.")
+            }
+            SingleSwitchScanner.Effect.Resume -> {
+                session.resume()
+                refreshOverlay("Session resumed.")
+            }
+            SingleSwitchScanner.Effect.Stop -> stopControls()
+            SingleSwitchScanner.Effect.ChangeInput -> {
+                val available = SwitchSource.entries
+                val next = available[(available.indexOf(switchRouter.selectedSource) + 1) % available.size]
+                switchRouter.select(next)
+                refreshOverlay("Input changed to ${next.name}. Enable that detector separately; touch backup stays available.")
+            }
+            is SingleSwitchScanner.Effect.SpeedChanged ->
+                refreshOverlay("Scan speed: ${effect.intervalMillis} ms/item.")
+        }
+        refreshScanner()
+    }
+
     private var stopListener: (() -> Unit)? = null
 
     fun setDemoStopListener(listener: (() -> Unit)?) {
@@ -46,12 +181,30 @@ class SwarAccessibilityService : AccessibilityService() {
         active = this
     }
 
-    fun begin(profile: GameProfile, mode: PlayMode, plan: RehabPlan?) {
+    fun begin(
+        profile: GameProfile,
+        mode: PlayMode,
+        plan: RehabPlan?,
+        enableSingleSwitch: Boolean = false,
+        source: SwitchSource = SwitchSource.TOUCH,
+        intervalMillis: Long = 1400,
+        confirmSelections: Boolean = false
+    ) {
         stopControls()
+        sessionEpoch++
         allowedProfile = profile
         demoBoardRegion = null
+        switchRouter.select(source)
+        scanner = if (enableSingleSwitch) SingleSwitchScanner(
+            initialIntervalMillis = intervalMillis,
+            confirmationEnabled = confirmSelections
+        ).also { it.start() } else null
         session.start(mode, plan)
         showOverlay()
+        if (scanner != null) {
+            scanHandler.removeCallbacks(scanTicker)
+            scanHandler.post(scanTicker)
+        }
         refreshOverlay("Select a move. The game must be foreground.")
     }
 
@@ -70,6 +223,12 @@ class SwarAccessibilityService : AccessibilityService() {
     }
 
     fun stopControls() {
+        sessionEpoch++
+        scanHandler.removeCallbacks(scanTicker)
+        scanner?.stop()
+        scanner = null
+        switchRouter.reset()
+        gestureInFlight = false
         savePracticeSummary()
         session.stop()
         stopListener?.invoke()
@@ -105,6 +264,27 @@ class SwarAccessibilityService : AccessibilityService() {
             textSize = 12f
             panel.addView(this)
         }
+        if (scanner != null) {
+            scanTitle = TextView(this).apply {
+                text = "Scanning..."
+                textSize = 24f
+                setTextColor(0xFFFFFF80.toInt())
+                panel.addView(this)
+            }
+            scanDetails = TextView(this).apply {
+                textSize = 12f
+                setTextColor(0xFFFFFFFF.toInt())
+                panel.addView(this)
+            }
+            scanButton = controlButton("ACTIVATE / single switch") {
+                onSwitchPulse(SwitchSource.TOUCH)
+            }.also {
+                it.textSize = 17f
+                it.minHeight = (resources.displayMetrics.density * 56).toInt()
+                panel.addView(it)
+            }
+            refreshScanner()
+        }
         val directions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         for ((label, action) in listOf(
             "←" to GameAction.LEFT, "↑" to GameAction.UP,
@@ -117,7 +297,7 @@ class SwarAccessibilityService : AccessibilityService() {
                 } else refreshOverlay("Game not foreground; no practice prompt issued.")
             })
         }
-        panel.addView(directions)
+        if (scanner == null) panel.addView(directions)
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         controls.addView(controlButton("Move / confirm") {
             if (!gameIsReady()) {
@@ -135,7 +315,7 @@ class SwarAccessibilityService : AccessibilityService() {
             if (gameIsReady()) dispatchApproved(session.skipAndMove())
             else refreshOverlay("Game not foreground; prompt preserved.")
         })
-        panel.addView(controls)
+        if (scanner == null) panel.addView(controls)
         val safety = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         safety.addView(controlButton("Pause / resume") {
             if (session.state == SessionController.State.PAUSED) session.resume() else session.pause()
@@ -270,21 +450,30 @@ class SwarAccessibilityService : AccessibilityService() {
             .addStroke(GestureDescription.StrokeDescription(path, 0L, 220L))
             .build()
         gestureInFlight = true
+        val dispatchEpoch = sessionEpoch
         val submitted = dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
+                if (sessionEpoch != dispatchEpoch) return
                 gestureInFlight = false
+                scanner?.dispatchFinished()
+                refreshScanner()
                 session.reportGestureCompleted()
                 refreshOverlay("Swipe completed.")
             }
 
             override fun onCancelled(gestureDescription: GestureDescription?) {
+                if (sessionEpoch != dispatchEpoch) return
                 gestureInFlight = false
+                scanner?.dispatchFinished()
+                refreshScanner()
                 session.reportGestureCancelled()
                 refreshOverlay("Swipe cancelled; retry with a new selection.")
             }
         }, null)
         if (!submitted) {
             gestureInFlight = false
+            scanner?.dispatchFinished()
+            refreshScanner()
             // Android refused the gesture outright, so no callback will ever arrive for it.
             session.reportGestureCancelled()
         }
@@ -299,5 +488,8 @@ class SwarAccessibilityService : AccessibilityService() {
         wm = null
         status = null
         actionLabel = null
+        scanTitle = null
+        scanDetails = null
+        scanButton = null
     }
 }
