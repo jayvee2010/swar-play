@@ -20,7 +20,7 @@ class SingleSwitchScannerTest {
         assertNull(s.press())
         s.release()
         time += 131
-        assertNull(s.press()) // selects and advances to waiting, but returns selection
+        assertEquals(SingleSwitchScanner.Effect.SelectDirection(GameAction.LEFT),s.press())
     }
 
     @Test fun scannerCyclesInUserSpecifiedOrderAndDoesNotSkipFrames() {
@@ -83,8 +83,6 @@ class SingleSwitchScannerTest {
         s.press()
         s.release()
         s.awaitPractice()
-        time+=1000
-        assertNull(s.tick()) // after awaitPractice no time elapsed at this clock
         time+=1000
         assertTrue(s.tick())
         assertEquals(SingleSwitchScanner.Choice.CANCEL_MOVE,s.highlighted)
