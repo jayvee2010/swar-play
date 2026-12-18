@@ -123,4 +123,76 @@ class SingleSwitchScannerTest {
         r.reset()
         assertTrue(r.press(SwitchSource.EYEBROW))
     }
+
+    @Test fun practiceEndIsAvailableInOptionsWithoutAnyRehabCue() {
+        var time=0L
+        val s=SingleSwitchScanner({time},1000,allowPractice=true)
+        s.start()
+        repeat(4) { time+=1000; assertTrue(s.tick()) }
+        assertEquals(SingleSwitchScanner.Choice.OPTIONS,s.highlighted)
+        assertNull(s.press())
+        s.release()
+        assertTrue(s.choices.contains(SingleSwitchScanner.Choice.END_PRACTICE))
+        repeat(4) { time+=1000; s.tick() }
+        assertEquals(SingleSwitchScanner.Choice.END_PRACTICE,s.highlighted)
+        assertSame(SingleSwitchScanner.Effect.EndPractice,s.press())
+        assertEquals(SingleSwitchScanner.Page.DIRECTIONS,s.page)
+    }
+
+    @Test fun heldSwitchCannotTriggerSecondActionAfterDispatchCallback() {
+        var time=0L
+        val s=SingleSwitchScanner({time},1000)
+        s.start()
+        assertEquals(SingleSwitchScanner.Effect.SelectDirection(GameAction.LEFT),s.press())
+        s.dispatchFinished()
+        time+=10000
+        assertFalse(s.tick())
+        assertNull(s.press())
+        assertEquals(SingleSwitchScanner.Page.DIRECTIONS,s.page)
+        s.release()
+        time+=200
+        assertEquals(SingleSwitchScanner.Effect.SelectDirection(GameAction.LEFT),s.press())
+    }
+
+    @Test fun sourceChangeWhilePressedStillAcceptsOriginalRelease() {
+        val r=SwitchInputRouter()
+        assertTrue(r.press(SwitchSource.TOUCH))
+        r.select(SwitchSource.HUM)
+        assertFalse(r.press(SwitchSource.HUM))
+        assertTrue(r.release(SwitchSource.TOUCH))
+        assertTrue(r.press(SwitchSource.HUM))
+        assertTrue(r.release(SwitchSource.HUM))
+        assertFalse(r.press(SwitchSource.HEAD))
+    }
+
+    @Test fun explicitStopDisarmsScanningImmediately() {
+        var time=0L
+        val s=SingleSwitchScanner({time},1000)
+        s.start()
+        repeat(4) { time+=1000; s.tick() }
+        s.press()
+        s.release()
+        repeat(4) { time+=1000; s.tick() }
+        assertEquals(SingleSwitchScanner.Choice.STOP,s.highlighted)
+        assertSame(SingleSwitchScanner.Effect.Stop,s.press())
+        assertEquals(SingleSwitchScanner.Page.STOPPED,s.page)
+        s.release()
+        time+=5000
+        assertNull(s.press())
+        assertFalse(s.tick())
+    }
+
+    @Test fun confirmMenuCanCancelWithoutSendingAnyMove() {
+        var time=0L
+        val s=SingleSwitchScanner({time},1000,confirmationEnabled=true)
+        s.start()
+        assertNull(s.press())
+        s.release()
+        time+=1000
+        assertTrue(s.tick())
+        assertEquals(SingleSwitchScanner.Choice.CANCEL_MOVE,s.highlighted)
+        assertSame(SingleSwitchScanner.Effect.CancelMove,s.press())
+        assertNull(s.pendingDirection)
+        assertEquals(SingleSwitchScanner.Page.DIRECTIONS,s.page)
+    }
 }
