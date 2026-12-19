@@ -49,6 +49,8 @@ class MainActivity : ComponentActivity() {
         var backendUrl by remember { mutableStateOf("") }
         var backendToken by remember { mutableStateOf("") }
         var backendText by remember { mutableStateOf("No upload attempted.") }
+        var swipeSpanFraction by remember { mutableFloatStateOf(0.44f) }
+        var swipeDurationMs by remember { mutableFloatStateOf(180f) }
 
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -151,18 +153,45 @@ class MainActivity : ComponentActivity() {
             Text("Pick a tested preset or enter any swipe-based Android game package ID.")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
-                    onClick = { packageName = com.swarplay.game.ExternalGameRegistry.game2048OpenFun.packageName },
+                    onClick = {
+                        val p = com.swarplay.game.ExternalGameRegistry.game2048OpenFun
+                        packageName = p.packageName
+                        swipeSpanFraction = p.swipeSpanFraction
+                        swipeDurationMs = p.swipeDurationMs.toFloat()
+                    },
                     modifier = Modifier.weight(1f)
                 ) { Text("2048") }
                 OutlinedButton(
-                    onClick = { packageName = com.swarplay.game.ExternalGameRegistry.candyCrushSaga.packageName },
+                    onClick = {
+                        val p = com.swarplay.game.ExternalGameRegistry.candyCrushSaga
+                        packageName = p.packageName
+                        swipeSpanFraction = p.swipeSpanFraction
+                        swipeDurationMs = p.swipeDurationMs.toFloat()
+                    },
                     modifier = Modifier.weight(1f)
-                ) { Text("Candy Crush") }
+                ) { Text("Candy") }
                 OutlinedButton(
-                    onClick = { packageName = com.swarplay.game.ExternalGameRegistry.subwaySurfers.packageName },
+                    onClick = {
+                        val p = com.swarplay.game.ExternalGameRegistry.subwaySurfers
+                        packageName = p.packageName
+                        swipeSpanFraction = p.swipeSpanFraction
+                        swipeDurationMs = p.swipeDurationMs.toFloat()
+                    },
                     modifier = Modifier.weight(1f)
                 ) { Text("Subway") }
+                OutlinedButton(
+                    onClick = {
+                        val p = com.swarplay.game.ExternalGameRegistry.bowling3d
+                        packageName = p.packageName
+                        swipeSpanFraction = p.swipeSpanFraction
+                        swipeDurationMs = p.swipeDurationMs.toFloat()
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Bowling") }
             }
+            Text("Swipe length: ${(swipeSpanFraction * 100).toInt()}% · Duration: ${swipeDurationMs.toInt()} ms")
+            Slider(value = swipeSpanFraction, onValueChange = { swipeSpanFraction = it }, valueRange = 0.12f..0.78f)
+            Slider(value = swipeDurationMs, onValueChange = { swipeDurationMs = it }, valueRange = 60f..500f)
             OutlinedTextField(
                 value = packageName, onValueChange = { packageName = it.trim() },
                 label = { Text("Installed game's exact package ID") },
@@ -214,9 +243,13 @@ class MainActivity : ComponentActivity() {
                     mode == PlayMode.REHABILITATION && (rest == null || rest !in RehabPlanJson.REST_SECONDS_RANGE) ->
                         "Choose rest between 0 and 600 seconds."
                     else -> {
-                        val extProfile = com.swarplay.game.ExternalGameRegistry.presets
+                        val baseProfile = com.swarplay.game.ExternalGameRegistry.presets
                             .firstOrNull { it.packageName == packageName }
                             ?: com.swarplay.game.ExternalGameRegistry.custom(packageName, "Selected game")
+                        val extProfile = baseProfile.copy(
+                            swipeSpanFraction = swipeSpanFraction.coerceIn(0.10f, 0.80f),
+                            swipeDurationMs = swipeDurationMs.toLong().coerceIn(50L, 800L)
+                        )
                         val plan = if (mode == PlayMode.REHABILITATION) {
                             RehabPlan(practiceExercise, limit!!, cadence!!, rest!!).also {
                                 RehabPlanStore(this@MainActivity).save(it)

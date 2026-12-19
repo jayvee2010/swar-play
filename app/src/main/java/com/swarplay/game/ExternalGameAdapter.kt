@@ -130,11 +130,21 @@ object ExternalGameRegistry {
         notes = "Fast lane/jump/roll swipes. Experimental for real-time games."
     )
 
+    val bowling3d = ExternalGameProfile(
+        packageName = "com.miniclip.bowlingking",
+        title = "Bowling (long release swipe)",
+        region = BoardRegionFraction(left = 0.15f, top = 0.25f, right = 0.85f, bottom = 0.85f),
+        swipeSpanFraction = 0.62f,
+        swipeDurationMs = 140L,
+        notes = "Long vertical release swipe for bowling games. Edit package ID if using another bowling app."
+    )
+
     val presets: List<ExternalGameProfile> = listOf(
         game2048OpenFun,
         game2048Classic,
         candyCrushSaga,
-        subwaySurfers
+        subwaySurfers,
+        bowling3d
     )
 
     fun custom(packageName: String, title: String = packageName): ExternalGameProfile =

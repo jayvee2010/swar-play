@@ -38,6 +38,20 @@ class ExternalGameAdapterTest {
     }
 
     @Test
+    fun `bowling preset uses longer vertical swipe than candy crush`() {
+        val bowl = SwipePathCalculator.compute(
+            GameAction.UP, ExternalGameRegistry.bowling3d, 0f, 0f, 1080f, 2400f
+        )
+        val candy = SwipePathCalculator.compute(
+            GameAction.UP, ExternalGameRegistry.candyCrushSaga, 0f, 0f, 1080f, 2400f
+        )
+        val bowlDist = kotlin.math.abs(bowl.endY - bowl.startY)
+        val candyDist = kotlin.math.abs(candy.endY - candy.startY)
+        assertTrue("Bowling swipe ($bowlDist) should be longer than Candy Crush ($candyDist)", bowlDist > candyDist)
+        assertEquals(140L, bowl.durationMs)
+    }
+
+    @Test
     fun `custom game profile works with any installed package ID`() {
         val custom = ExternalGameRegistry.custom("com.example.mygame", "My Game")
         assertEquals("com.example.mygame", custom.packageName)
