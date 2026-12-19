@@ -20,7 +20,7 @@ import com.swarplay.data.SessionSummaryStore
  * the player selects a direction and explicitly confirms or skips a practice prompt.
  * Recognition is not connected in this milestone.
  */
-class SwarAccessibilityService : AccessibilityService() {
+class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
     companion object {
         @Volatile var active: SwarAccessibilityService? = null
             private set
@@ -28,6 +28,7 @@ class SwarAccessibilityService : AccessibilityService() {
 
     val session = SessionController()
     private var allowedProfile: GameProfile? = null
+    private var activeExternalConfig: ExternalGameProfile? = null
     private var foregroundPackage: String? = null
     private var gestureInFlight = false
     private var demoBoardRegion: Rect? = null
@@ -49,10 +50,36 @@ class SwarAccessibilityService : AccessibilityService() {
     fun begin(profile: GameProfile, mode: PlayMode, plan: RehabPlan?) {
         stopControls()
         allowedProfile = profile
+        activeExternalConfig = null
         demoBoardRegion = null
         session.start(mode, plan)
         showOverlay()
         refreshOverlay("Select a move. The game must be foreground.")
+    }
+
+    /**
+     * Universal entry point for ANY pre-existing external Android game
+     * (2048 Open Fun Game, Candy Crush Saga, Subway Surfers, or custom packages).
+     */
+    fun beginExternalGame(config: ExternalGameProfile, mode: PlayMode, plan: RehabPlan?) {
+        stopControls()
+        allowedProfile = config.toCoreProfile()
+        activeExternalConfig = config
+        demoBoardRegion = null
+        session.start(mode, plan)
+        showOverlay()
+        refreshOverlay("Ready for ${config.title}. Open the game to play.")
+    }
+
+    /** Unified confirmation hook callable by Hand, Head, Words, or Recall modules. */
+    override fun confirmExternalPracticeCue(): Boolean {
+        if (!gameIsReady() || session.state != SessionController.State.AWAITING_CUE) return false
+        return dispatchApproved(session.confirm(RecognitionStatus.DETECTED))
+    }
+
+    override fun skipExternalPracticeCue(): Boolean {
+        if (!gameIsReady() || session.state != SessionController.State.AWAITING_CUE) return false
+        return dispatchApproved(session.skipAndMove())
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -74,6 +101,7 @@ class SwarAccessibilityService : AccessibilityService() {
         session.stop()
         stopListener?.invoke()
         allowedProfile = null
+        activeExternalConfig = null
         demoBoardRegion = null
         foregroundPackage = null
         removeOverlay()
@@ -256,18 +284,30 @@ class SwarAccessibilityService : AccessibilityService() {
         val originY = region?.top?.toFloat() ?: 0f
         val width = region?.width()?.toFloat() ?: dm.widthPixels.toFloat()
         val height = region?.height()?.toFloat() ?: dm.heightPixels.toFloat()
-        val points = when (action) {
-            GameAction.LEFT -> floatArrayOf(.72f, .55f, .28f, .55f)
-            GameAction.RIGHT -> floatArrayOf(.28f, .55f, .72f, .55f)
-            GameAction.UP -> floatArrayOf(.50f, .68f, .50f, .36f)
-            GameAction.DOWN -> floatArrayOf(.50f, .36f, .50f, .68f)
+        val extConfig = activeExternalConfig
+        val computed = if (extConfig != null) {
+            SwipePathCalculator.compute(action, extConfig, originX, originY, width, height)
+        } else {
+            val points = when (action) {
+                GameAction.LEFT -> floatArrayOf(.72f, .55f, .28f, .55f)
+                GameAction.RIGHT -> floatArrayOf(.28f, .55f, .72f, .55f)
+                GameAction.UP -> floatArrayOf(.50f, .68f, .50f, .36f)
+                GameAction.DOWN -> floatArrayOf(.50f, .36f, .50f, .68f)
+            }
+            ComputedSwipe(
+                originX + points[0] * width,
+                originY + points[1] * height,
+                originX + points[2] * width,
+                originY + points[3] * height,
+                220L
+            )
         }
         val path = Path().apply {
-            moveTo(originX + points[0] * width, originY + points[1] * height)
-            lineTo(originX + points[2] * width, originY + points[3] * height)
+            moveTo(computed.startX, computed.startY)
+            lineTo(computed.endX, computed.endY)
         }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0L, 220L))
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, computed.durationMs))
             .build()
         gestureInFlight = true
         val submitted = dispatchGesture(gesture, object : GestureResultCallback() {

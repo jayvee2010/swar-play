@@ -147,7 +147,22 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Play 2048 · Head Movement (MediaPipe)") }
             HorizontalDivider()
-            Text("4 · External game (experimental)", style = MaterialTheme.typography.titleMedium)
+            Text("4 · External game (multi-game adapter)", style = MaterialTheme.typography.titleMedium)
+            Text("Pick a tested preset or enter any swipe-based Android game package ID.")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { packageName = com.swarplay.game.ExternalGameRegistry.game2048OpenFun.packageName },
+                    modifier = Modifier.weight(1f)
+                ) { Text("2048") }
+                OutlinedButton(
+                    onClick = { packageName = com.swarplay.game.ExternalGameRegistry.candyCrushSaga.packageName },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Candy Crush") }
+                OutlinedButton(
+                    onClick = { packageName = com.swarplay.game.ExternalGameRegistry.subwaySurfers.packageName },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Subway") }
+            }
             OutlinedTextField(
                 value = packageName, onValueChange = { packageName = it.trim() },
                 label = { Text("Installed game's exact package ID") },
@@ -199,15 +214,17 @@ class MainActivity : ComponentActivity() {
                     mode == PlayMode.REHABILITATION && (rest == null || rest !in RehabPlanJson.REST_SECONDS_RANGE) ->
                         "Choose rest between 0 and 600 seconds."
                     else -> {
-                        val profile = GameProfile(packageName, "Selected game")
+                        val extProfile = com.swarplay.game.ExternalGameRegistry.presets
+                            .firstOrNull { it.packageName == packageName }
+                            ?: com.swarplay.game.ExternalGameRegistry.custom(packageName, "Selected game")
                         val plan = if (mode == PlayMode.REHABILITATION) {
                             RehabPlan(practiceExercise, limit!!, cadence!!, rest!!).also {
                                 RehabPlanStore(this@MainActivity).save(it)
                             }
                         } else null
-                        service.begin(profile, mode, plan)
+                        service.beginExternalGame(extProfile, mode, plan)
                         startActivity(launch)
-                        "Session started. Use the floating control panel in the game."
+                        "Session started for ${extProfile.title}. Use the floating control panel in the game."
                     }
                 }
             }) { Text("Launch game with SwarPlay") }
