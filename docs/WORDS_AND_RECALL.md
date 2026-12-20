@@ -1,6 +1,6 @@
 # Words and picture recall
 
-Open **Words** or **Picture recall** on the home screen. Each launch starts a new fictional one-prompt plan or Free Play. These fixtures do not represent a prescription. Built-in English and Hindi clues work offline. No paid API is configured.
+Open **Words** or **Picture recall** on the home screen. Each launch starts a new fictional one-prompt plan or Free Play. These fixtures do not represent a prescription. Built-in English and Hindi clues work offline. An optional HTTPS service can supply reviewed clue packs for scissors and book. See [deployment](../clue-service/README.md).
 
 ## Try it without game input
 

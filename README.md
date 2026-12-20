@@ -33,7 +33,7 @@ Use JDK 17, Gradle 8.9 and Android SDK 35. Set ANDROID_HOME or use local.propert
 gradle testDebugUnitTest assembleDebug
 ~~~
 
-The test APK is under app/build/outputs/apk/debug/app-debug.apk. The merged build passed 163 local JVM tests. No live sensor, actual game cut, phone latency or clinical result is implied. Verify the handset using [the movement guide](docs/HAND_MOVEMENT.md), [head guide](docs/HEAD_MOVEMENT.md), [rope guide](docs/WORDS_AND_RECALL.md) and [switch checklist](docs/SINGLE_SWITCH_FREE_PLAY.md). The external game itself is installed separately. Android 11+ is required for teaching actual rope paths.
+The test APK is under app/build/outputs/apk/debug/app-debug.apk. The merged build passed 166 local JVM tests. No live sensor, actual game cut, phone latency or clinical result is implied. Verify the handset using [the movement guide](docs/HAND_MOVEMENT.md), [head guide](docs/HEAD_MOVEMENT.md), [rope guide](docs/WORDS_AND_RECALL.md) and [switch checklist](docs/SINGLE_SWITCH_FREE_PLAY.md). The external game itself is installed separately. Android 11+ is required for teaching actual rope paths.
 
 ### Ownership and integration boundaries
 
@@ -41,7 +41,7 @@ PlayerHome routes to the five activities. AccessStore and ControlPlan own the ap
 
 ### Optional model gateway
 
-No paid model is required or contacted by this APK. Plan a separate authenticated server endpoint for generic bilingual clue packs only after Reskilll confirms the base URL, permitted models, retention terms and prices. Keep credentials in server secrets. Send preset catalogue IDs only. Validate returned IDs, languages, length and answer leakage, then require human approval before offline caching. No raw audio, images, player profiles or gameplay commands belong in that request. Reserve estimated costs before sending and stop at the internal $20 cap. Preserve the remaining $30. Keep bundled clues available on every failure. A future local text model can produce the same draft format.
+The [deployment guide](clue-service/README.md) covers the isolated Reskilll clue service, billing guard and public HTTPS origin. The app runs offline by default. Online builds request only a fixed household pack when the player asks. Review the pack before saving. The provider key belongs on the server. Camera, microphone, control learning and gesture decisions stay on the phone.
 
 ## Local session records and backend (optional)
 

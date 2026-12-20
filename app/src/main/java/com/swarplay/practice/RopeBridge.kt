@@ -14,7 +14,8 @@ import kotlin.math.*
 const val GAME = "com.zeptolab.ctr.ads"
 
 data class Setup(val choices: List<Choice>, val cue: Cue?, val hi: Boolean, val scanMs: Long,
-                 val teach: Choice? = null, val voice: VoiceProfile? = null)
+                 val teach: Choice? = null, val voice: VoiceProfile? = null,
+                 val word: Word = Word.SCISSORS, val clues: CluePack = CluePack.builtin)
 
 fun Context.newTurn(setup: Setup): PracticeTurn {
     val prefs = getSharedPreferences("lastPracticeTurn", Context.MODE_PRIVATE)
@@ -205,7 +206,7 @@ class RopeBridge(private val service: AccessibilityService, private var setup: S
             paths[choice.id] = Stroke(p[0],p[1],p[2],p[3]).also { require(it.safe()) }
         }
         val view = PracticePanel(service,service.newTurn(setup),setup.voice,setup.hi,setup.scanMs,
-            ::dispatch, ::valid, ::stop)
+            ::dispatch, ::valid, ::stop, setup.word, setup.clues)
         setup = setup.copy(voice = null)
         panel = view
         replace(view)

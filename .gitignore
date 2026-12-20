@@ -9,3 +9,9 @@ local.properties
 .DS_Store
 node_modules/
 backend/data/
+.env
+.env.*
+!.env.example
+clue-service/data/
+*.jks
+*.keystore

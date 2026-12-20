@@ -2,11 +2,25 @@ name: Android build and tests
 on:
   pull_request:
   push:
-    branches: [main, ganesh-works]
+    branches: [main, ganesh-works, feat/speech-and-recall]
 concurrency:
   group: android-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  clue-service:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: clue-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: npm test
   test:
     runs-on: ubuntu-latest
     permissions:
@@ -27,6 +41,8 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build APK and run unit tests
+        env:
+          SWARPLAY_CLUE_ORIGIN: ${{ vars.SWARPLAY_CLUE_ORIGIN }}
         run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4

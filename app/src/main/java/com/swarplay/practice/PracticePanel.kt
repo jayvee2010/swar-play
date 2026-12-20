@@ -7,7 +7,7 @@ import android.view.*
 import android.widget.*
 import com.swarplay.core.Cue
 
-private class Picture(context: Context, private val icon: Symbol?) : View(context) {
+private class Picture(context: Context, private val icon: Symbol?, private val word: Word = Word.SCISSORS) : View(context) {
     init { contentDescription = icon?.name?.lowercase() ?: "Object to name" }
     override fun onDraw(canvas: Canvas) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeWidth = 6f }
@@ -31,7 +31,19 @@ private class Picture(context: Context, private val icon: Symbol?) : View(contex
                     drawCircle(50f,50f,25f,p)
                     repeat(8) { drawLine(50f,14f,50f,6f,p); rotate(45f,50f,50f) }
                 }
-                null -> {
+                null -> if (word == Word.BOOK) {
+                    p.color = Color.rgb(93,212,195)
+                    drawRoundRect(4f,19f,96f,88f,5f,5f,p)
+                    p.color = Color.WHITE
+                    drawRoundRect(9f,12f,48f,80f,4f,4f,p)
+                    drawRoundRect(52f,12f,91f,80f,4f,4f,p)
+                    p.color = Color.rgb(45,92,112)
+                    p.strokeWidth = 3f
+                    for (y in listOf(30f,42f,54f,66f)) {
+                        drawLine(17f,y,39f,y,p)
+                        drawLine(60f,y,82f,y,p)
+                    }
+                } else {
                     p.style = Paint.Style.STROKE
                     p.color = Color.WHITE
                     drawLine(14f,8f,65f,66f,p)
@@ -55,7 +67,9 @@ class PracticePanel(
     private val hi: Boolean, private var scanMs: Long,
     private val send: (String, (String) -> Unit) -> Unit,
     private val ready: () -> Boolean,
-    private val close: () -> Unit
+    private val close: () -> Unit,
+    private val word: Word,
+    private val pack: CluePack
 ) : LinearLayout(context) {
     private val main = Handler(Looper.getMainLooper())
     private val body = LinearLayout(context).apply { orientation = VERTICAL }
@@ -141,10 +155,10 @@ class PracticePanel(
         }
     }
     private fun words() {
-        body.addView(Picture(context,null),-1,context.dp(88))
+        body.addView(Picture(context,null,word),-1,context.dp(88))
         val r = turn.record!!
-        val clues = if (hi) listOf("इसका नाम बताइए", "इससे कागज़ काटते हैं।", "कैं…", "कैंची")
-            else listOf("Name this object", "You use these to cut paper.", "Sci…", "Scissors")
+        val clues = if (hi) listOf("इसका नाम बताइए", pack.hint(word,true), word.initialHi, word.hi)
+            else listOf("Name this object", pack.hint(word,false), word.initialEn, word.en)
         line(clues[r.hints])
         if (r.unclear) line("I couldn’t tell. Your move is still ready.")
         else if (voice != null && WordService.current != null) {
@@ -202,7 +216,7 @@ class PracticePanel(
                 Stage.WORD -> words()
                 Stage.LISTENING -> {
                     line("Listening…")
-                    body.addView(Picture(context,null),-1,context.dp(72))
+                    body.addView(Picture(context,null,word),-1,context.dp(72))
                     main.postDelayed({
                         if (token == turn.revision) { turn.result(token,false); releaseMic(); render() }
                     },5000)

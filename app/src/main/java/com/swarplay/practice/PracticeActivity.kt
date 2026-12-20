@@ -19,6 +19,10 @@ class PracticeActivity : ComponentActivity() {
         com.swarplay.adaptive.ActivityKind.entries.firstOrNull { it.name == intent.getStringExtra("activityKind") }
             ?: com.swarplay.adaptive.ActivityKind.WORDS
     }
+    private var word = Word.SCISSORS
+    private val savedClues by lazy { getSharedPreferences("reviewedClues",MODE_PRIVATE) }
+    private var download: ClueDownload? = null
+    private fun pack() = savedClues.getString("pack",null)?.let(CluePack::parse) ?: CluePack.builtin
     private var pair = false
     private var hi = true
     private var speed = 0L
@@ -49,6 +53,7 @@ class PracticeActivity : ComponentActivity() {
         home()
     }
     override fun onStop() {
+        cancelDownload()
         visible = false
         main.removeCallbacksAndMessages(null)
         preview?.dispose()
@@ -95,6 +100,44 @@ class PracticeActivity : ComponentActivity() {
             setOnClickListener { if (isAttachedToWindow) run() }
         })
     }
+    private fun cancelDownload() {
+        val previous = download
+        download = null
+        if (previous != null) kotlin.concurrent.thread { previous.cancel() }
+    }
+
+    private fun requestClues() {
+        page("Household clues")
+        note("Getting the shared pack. Your recordings and selected word stay on this device.")
+        button("Cancel") { cancelDownload(); home() }
+        val request = ClueDownload()
+        download = request
+        kotlin.concurrent.thread {
+            val raw = request.fetch(com.swarplay.BuildConfig.CLUE_ORIGIN)
+            val candidate = raw?.let(CluePack::parse)
+            main.post {
+                if (download !== request || !visible) return@post
+                download = null
+                if (candidate == null) {
+                    home("No usable pack received. Your current clues are still available.")
+                    return@post
+                }
+                page("Review both clues")
+                note(if (candidate.source == "generated") "Generated preview" else "Cached AI preview")
+                for (item in Word.entries) {
+                    heading("${item.en} · ${item.hi}")
+                    note(candidate.hint(item,false))
+                    note(candidate.hint(item,true))
+                }
+                button("Approve and save offline") {
+                    savedClues.edit().putString("pack",raw).apply()
+                    home("Saved both clues for offline use.")
+                }
+                button("Keep current clues") { home() }
+            }
+        }
+    }
+
     private fun home(status: String = "") {
         page(kind.title + " · Cut the Rope")
         if (status.isNotBlank()) note(status)
@@ -110,7 +153,24 @@ class PracticeActivity : ComponentActivity() {
             home()
         }
         if (speed > 0) note("Hold Select to freeze the highlight. Release to choose.")
-        note(if (profile == null) "Words · manual confirmation available" else "Personal voice examples ready for one turn")
+        if (kind.task == Cue.WORD) {
+            heading("Picture and clues")
+            button("Target · ${if (hi) word.hi else word.en} · change") {
+                forget()
+                word = if (word == Word.SCISSORS) Word.BOOK else Word.SCISSORS
+                home()
+            }
+            note(if (pack().source == "builtin") "Built-in clues" else "Saved AI pack · reviewed")
+            if (com.swarplay.BuildConfig.CLUE_ORIGIN.isNotEmpty()) {
+                note("Downloads a shared Hindi and English pack. No audio or profile data sent.")
+                button("Get AI clues for review") { requestClues() }
+            } else note("Offline build · online packs are not configured.")
+            if (savedClues.contains("pack")) button("Delete pack and use built-in clues") {
+                savedClues.edit().clear().apply()
+                home()
+            }
+            note(if (profile == null) "Words · manual confirmation available" else "Personal voice examples ready for one turn")
+        }
         val modes = listOf(null to "Free Play", Cue.WORD to "Words", Cue.RECALL to
             if (pair) "Picture recall" else "Object recognition").filter { it.first == kind.task || it.first == null }
         heading("Try without swiping")
@@ -144,7 +204,7 @@ class PracticeActivity : ComponentActivity() {
     }
 
     private fun enrol(status: String = "") {
-        page("Personal sound · ${if (hi) "कैंची" else "scissors"}")
+        page("Personal sound · ${if (hi) word.hi else word.en}")
         if (status.isNotBlank()) note(status)
         val label = when {
             noise == null -> "Stay quiet for one second"
@@ -175,7 +235,7 @@ class PracticeActivity : ComponentActivity() {
     }
 
     private fun launch(base: Setup, rehearsal: Boolean) {
-        val config = base.copy(voice = profile.takeIf { base.cue == Cue.WORD && canRecord() })
+        val config = base.copy(word = word, clues = pack(), voice = profile.takeIf { base.cue == Cue.WORD && canRecord() })
         if (!rehearsal && (Build.VERSION.SDK_INT < 30 || SwarAccessibilityService.active == null ||
                 packageManager.getLaunchIntentForPackage(GAME) == null)) {
             home("Check Android 11+, the installed original game and SwarPlay accessibility permission.")
@@ -188,7 +248,7 @@ class PracticeActivity : ComponentActivity() {
                 val turn = PracticeTurn(config.choices,config.cue) { _,_ -> true }
                 val view = PracticePanel(this,turn,config.voice,config.hi,config.scanMs,
                     { _,done -> done("Preview only · no swipe") }, { true },
-                    { preview = null; home() })
+                    { preview = null; home() },config.word,config.clues)
                 preview = view
                 val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 layout.addView(TextView(this).apply {

@@ -3,11 +3,29 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val clueOrigin = providers.gradleProperty("SWARPLAY_CLUE_ORIGIN")
+    .orElse(providers.environmentVariable("SWARPLAY_CLUE_ORIGIN")).orElse("").get().trimEnd('/')
+require(clueOrigin.isEmpty() || Regex("https://[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+").matches(clueOrigin)) {
+    "Set SWARPLAY_CLUE_ORIGIN to a public HTTPS origin only."
+}
+val offlineRelease = providers.gradleProperty("SWARPLAY_OFFLINE_RELEASE").orNull == "true"
+val checkClueOrigin by tasks.registering {
+    doLast {
+        check((offlineRelease && clueOrigin.isEmpty()) ||
+            (!offlineRelease && clueOrigin.isNotEmpty() &&
+                !clueOrigin.endsWith(".invalid",ignoreCase = true) &&
+                !clueOrigin.endsWith(".localhost",ignoreCase = true))) {
+            "Provide the public SWARPLAY_CLUE_ORIGIN or enable SWARPLAY_OFFLINE_RELEASE explicitly without an origin."
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkClueOrigin) }
 android {
     namespace = "com.swarplay"
     compileSdk = 35
     defaultConfig {
         applicationId = "com.swarplay"
+        buildConfigField("String", "CLUE_ORIGIN", "\"${clueOrigin}\"")
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -20,7 +38,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     androidResources {
         // Keep MediaPipe .task models uncompressed so AssetFileDescriptor / mmap loads cleanly.
         noCompress += "task"
