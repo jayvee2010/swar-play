@@ -1,106 +1,122 @@
-# SwarPlay — One engine. Two purposes.
+# SwarPlay
 
-**[Download the Android test APK](https://media.githubusercontent.com/media/jayvee2010/swar-play/arjit/apk/SwarPlay-debug.apk)** · [View file on GitHub](apk/SwarPlay-debug.apk)
+**Accessible Android gaming with optional movement, speech and memory practice.**
 
-This debug build uses Android source commit `3e88203` (built with `SWARPLAY_CLUE_ORIGIN=https://swarplay-clues.arjit-ujjawal-btech2025.workers.dev`, currently backed by Groq `openai/gpt-oss-120b` while Reskilll credits are unavailable). It includes merged `main` (`5e095ad`, see `docs/DEVICE_VERIFICATION.md` for earlier device notes); physical device testing of this combined build is pending. The five activities use local controls and fall back offline cleanly. The optional [Cloudflare deployment](cloudflare/README.md) and [Node service](clue-service/README.md) are alternatives. Keep provider credentials on the server.
+[Download the test APK](https://media.githubusercontent.com/media/jayvee2010/swar-play/main/apk/SwarPlay-debug.apk) · [Try it on a phone](#try-it-on-a-phone) · [Explore the architecture](#how-a-turn-works) · [Device results](docs/DEVICE_VERIFICATION.md)
 
-APK SHA-256 · `282a18570d4797f5619802b6aff9bb43a90ae08565bfa37bef8abe90d4fd164d`
+Imagine playing 2048. You want to slide the tiles **left**, but the movement you can comfortably repeat is a small turn of your head **right**. In SwarPlay you choose Left, rest, then turn right. The tiles slide left.
 
-**Find my control** · [Adaptive access and five-category integration](docs/ADAPTIVE_ACCESS.md) covers local calibration, manual approval, model limits and how to add verified inputs.
+That distinction between **what you want to do** and **how you can signal it** is the design behind SwarPlay. One comfortable movement can confirm any of four directions. If choosing a direction also takes effort, an optional on-device solver can suggest the next move.
 
-**Speech and recall branch** · See [Words and picture recall](docs/WORDS_AND_RECALL.md) for the new sample activities, test procedure and integration boundaries. The original feature table and build audit below describe the earlier baseline.
+Practice is always optional. You can start in Free Play, pause to change controls, or keep playing after a practice session ends.
 
-SwarPlay is a smartphone-native adaptive gaming prototype built around **two independent purposes**:
+## Five ways to play
 
-- **Accessibility Mode — Play Your Way:** player-directed, accessible controls for compatible games; no therapist or rehabilitation exercises required.
-- **Rehabilitation Mode — Practise Through Play:** optional practice prompts, limits and rests combined with gameplay. After the planned practice ends, accessible play stays available.
-
-> A person never needs to complete rehabilitation exercises to earn the ability to play.
-
-## Five activities, one Android app
-
-The local branch **feat/speech-and-recall** integrates main (4bb6804), ganesh-works (aee215a) and feat/accessible-head-switch-calibration (396f6df). Treat the earlier BUILD_STATUS and branch-specific guides as historical where they differ from this page.
-
-| Home choice | Where to try it | Input |
+| Activity | What the player does | Where it runs |
 | --- | --- | --- |
-| Hand movement | Built-in 2048 | Calibrated MediaPipe hand opening or manual fallback |
-| Head movement | Built-in 2048 | Calibrated head turn or manual fallback |
-| Words | Preview or a verified rope | Personal acoustic examples, bilingual hints or self-report |
-| Picture recall | Preview or a verified rope | Apple and Sun, plus a single-object task |
-| Free Play | Built-in 2048, taught rope paths or advanced overlays | Direct touch or single-switch scanning |
+| [Hand movement](docs/HAND_MOVEMENT.md) | Choose a move and open a hand within a calibrated range, or confirm manually. | Built-in 2048 |
+| [Head movement](docs/HEAD_MOVEMENT.md) | Confirm a chosen direction with a calibrated head turn, then return to rest. | Built-in 2048 |
+| [Words](docs/WORDS_AND_RECALL.md) | Try a word with English or Hindi hints. Use personal voice examples or tap **I tried it**. | Preview or a taught rope in Cut the Rope |
+| [Picture recall](docs/WORDS_AND_RECALL.md) | Remember a picture and its rope. In paired play, Apple goes with the left rope and Sun with the right. | Preview or a taught rope in Cut the Rope |
+| [Free Play](docs/SINGLE_SWITCH_FREE_PLAY.md) | Play directly or let choices highlight in sequence and select with one switch. | Built-in 2048 or taught rope paths |
 
-Start with **My control → Calibrate**. Rate a short test and approve the control. The [adaptive access profile](docs/ADAPTIVE_ACCESS.md) supplies touch or scan timing to all five routes. 2048 → Free Play works without camera, accessibility permission, a network connection or a practice plan. Settings opens the additional directional test board and external game presets. Use **Use my personal control** there to import the approved setting while preserving overlay order and confirmation preferences. The head and hum access switches are experimental in that test board.
+## Try it on a phone
 
-### Floating launcher and phone test
+### Start with 2048 · Android 8 or later
 
-1. Open SwarPlay and choose **Open accessibility settings**. Enable SwarPlay accessible game controls, return to SwarPlay, then turn on **Floating bubble**. It stays enabled for the service session. No draw-over-other-apps permission is needed.
-2. Tap **Try bubble on home screen**. Drag the handle to either edge, rotate the phone, then tap to open the shortcuts. Hide and re-enable it. Check that the handle disappears on lock and during active controls.
-3. Verify that Hand and Head use the same built-in 2048 board. Check both calibrated and manual confirmation, wrong-side turns, a held cue and Free Play after the sample. The test board under Settings is for input diagnostics.
-4. Install the original Cut the Rope by ZeptoLab separately. Finish onboarding. Use a stationary opening. Tap the bubble, select Words or Picture recall, then teach and test each required path. The launcher opens setup without sending any gesture. Verify the rope actually broke before saving a path. Reset the level manually.
-5. Test the two practice modes with a fresh alignment for each. Confirm an incorrect picture leaves the chosen rope intact. Check unrelated speech, microphone denial, screen lock, switching apps, and a second attempt after a reset. Never arm on ads or menus.
-6. Verify the adaptive pace with touch and scan. Online clues are optional. Internet permission remains available for a configured server and optional upload. Record the device, Android and game versions and measured outcomes separately.
+1. Install the [debug APK](apk/SwarPlay-debug.apk) and open **2048 → Free Play**. Swipe to make a move. This route works offline without camera, microphone or accessibility access.
+2. Open **My control → Calibrate**. Try direct touch and one-switch scanning, rate the effort and review the recommendation. Approve the control you want to use.
+3. Choose **Hand movement** or **Head movement**. Allow camera access for tracking or use manual confirmation. Pick a direction and confirm it. Try holding the cue to check that a single movement produces one move.
+4. Turn on **Auto-pick best move** to let the phone choose a direction. You still decide when to confirm it. Pause to change the control or slow the scan for this session.
 
-### Build and verify
+### Take the controls into Cut the Rope · Android 11 or later
 
-Use JDK 17 and Android SDK 35. The included wrapper pins Gradle 8.9. Set ANDROID_HOME or use local.properties, then run:
+Install [ZeptoLab’s original Cut the Rope](https://play.google.com/store/apps/details?id=com.zeptolab.ctr.ads) separately. The in-app previews are available without the game.
 
-~~~sh
+1. In SwarPlay, choose **Open accessibility settings**, enable **SwarPlay accessible game controls**, then return and enable **Floating bubble**. Tap **Try bubble on home screen**. Drag the handle to either edge and tap it for shortcuts.
+2. Open a level with a stationary starting position. Tap the bubble and choose **Words** or **Picture recall**. Opening the shortcut sends no gesture.
+3. Teach a path by tracing a short line across one rope. Choose **Finish teaching**, then **Test**. Save only after you see the rope break. Repeat for the second rope if using paired recall.
+4. Reset the level manually and check alignment before each attempt. Try an incorrect picture first. The chosen rope should remain intact. Retry with the matching picture and confirm the cut.
+
+**Why the visual check matters** · Android can report that it sent a swipe without knowing whether a rope broke. SwarPlay replays a taught path and cannot reliably identify every menu, ad or shifted level. Only arm controls on the aligned game screen.
+
+## How a turn works
+
+SwarPlay is one Kotlin Android app with a Jetpack Compose interface and native accessibility overlays. The five activities share an approved control profile. Each game manages its own turn because SwarPlay owns the 2048 board and can only observe limited signals from an external game.
+
+```mermaid
+flowchart TD
+    Trials["Voluntary trials and effort ratings"] --> Learner["Local access learner"]
+    Learner --> Review["Player reviews and approves"]
+    Review --> Profile["Shared control and scan timing"]
+    Profile --> Board["2048 session controller"]
+    Profile --> Rope["Single-use rope turn"]
+    Choice["Player choice or optional solver"] --> Board
+    Cue["Hand, head or manual confirmation"] --> Board
+    Board --> Tiles["Update the local board"]
+    Prompt["Words, recall or Free Play"] --> Rope
+    Rope --> Check{"Confirmed and aligned?"}
+    Check -->|Yes| Service["Accessibility service sends one taught swipe"]
+    Check -->|No| Stop["Keep the rope intact"]
+```
+
+### What adapts on the phone
+
+| Component | How it works | What the player controls |
+| --- | --- | --- |
+| [Access learner](app/src/main/java/com/swarplay/adaptive/AccessLearner.kt) | Bayesian estimates track hits and accidental activations separately. Recent trials carry more weight. Scan timing adds a margin to the slowest recent successful response. | Effort ratings matter. The learner can withhold a recommendation, and the player approves changes. |
+| [Movement tracking](app/src/main/java/com/swarplay/mediapipe) | CameraX feeds bundled MediaPipe landmark models. Relative head rotation and hand opening are compared with a calibrated baseline. Separate activation and release thresholds help prevent repeat triggers. | Choose a comfortable cue or confirm manually. |
+| [2048 solver](app/src/main/java/com/swarplay/mediapipe/Game2048Solver.kt) | A local expectimax search compares legal slides and samples possible tile spawns. It weighs merge gains and board layout. | Auto-pick is off by default. It queues a direction for confirmation. |
+| [Personal word matching](app/src/main/java/com/swarplay/practice/PersonalWord.kt) | Three personal examples form a reference. Mel-frequency cepstral coefficients capture sound patterns and dynamic time warping compares attempts spoken at different speeds. | Similarity is a cue for review. The player can confirm or self-report. |
+
+### Where each game draws the line
+
+- **2048** · [SessionController](app/src/main/java/com/swarplay/core/SessionController.kt) keeps the pending direction separate from the confirmation cue. It coordinates rest, pause, practice limits and the transition to Free Play.
+- **Cut the Rope** · [PracticeTurn](app/src/main/java/com/swarplay/practice/PracticeTurn.kt) ties a prompt to one target and rejects stale callbacks. An incorrect answer cannot redirect a swipe to another rope. [RopeBridge](app/src/main/java/com/swarplay/practice/RopeBridge.kt) handles taught paths. The [floating bubble](app/src/main/java/com/swarplay/game/PlayBubble.kt) launches setup.
+
+See the [adaptive access guide](docs/ADAPTIVE_ACCESS.md) for the calibration model and the [architecture notes](docs/ARCHITECTURE.md) for implementation details.
+
+## Offline operation and optional services
+
+Core controls, movement detection, word matching and 2048 move selection run on the phone. Online clues are optional. If the service is unavailable, bundled clues keep practice available.
+
+- **Clues** · The test APK points to `https://swarplay-clues.arjit-ujjawal-btech2025.workers.dev`. The [Cloudflare Worker](cloudflare/README.md) or [Node service](clue-service/README.md) can supply a household clue pack. Camera frames and voice recordings stay out of clue requests. Keep provider credentials on the server.
+- **History** · Session summaries are stored locally. Sharing or uploading is a separate player action. The [optional history backend](backend/README.md) is intended for a trusted development network.
+
+## What has been verified
+
+Earlier [Samsung M21 testing on Android 13](docs/DEVICE_VERIFICATION.md) confirmed taught rope paths, Free Play cuts, manually confirmed Words turns and paired picture recall. The wrong-picture check left the rope intact. A correct answer followed by confirmation produced a visible cut.
+
+**The combined APK still needs a fresh device pass.** Priorities include camera calibration, personal voice matching, held switches, bubble behavior across rotation and screen lock, and the new swipe and auto-pick controls. This is an accessibility prototype. Clinical outcomes have not been evaluated.
+
+## Build and test
+
+Use JDK 17, Android SDK 35 and the included Gradle 8.9 wrapper. Set `ANDROID_HOME` or configure `sdk.dir` in `local.properties`. Install Git LFS to retrieve the prebuilt APK when cloning.
+
+```sh
+# macOS or Linux
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
-~~~
-
-The test APK is under app/build/outputs/apk/debug/app-debug.apk. The merged build includes local JVM tests. No live sensor, actual game cut, phone latency or clinical result is implied. Verify the handset using [the movement guide](docs/HAND_MOVEMENT.md), [head guide](docs/HEAD_MOVEMENT.md), [rope guide](docs/WORDS_AND_RECALL.md) and [switch checklist](docs/SINGLE_SWITCH_FREE_PLAY.md). The external game itself is installed separately. Android 11+ is required for teaching actual rope paths.
-
-### Ownership and integration boundaries
-
-PlayerHome routes to the five activities. AccessStore and ControlPlan own the approved input and scan timing. SessionController handles board and directional sessions. PracticeTurn handles one-use scene tokens and opaque rope actions. A single SwarAccessibilityService owns external gestures, with exclusive rope and direction modes. The built-in 2048 board accepts local actions without injecting Android gestures. A selection cannot increase a practice limit. Camera inference stops in Free Play.
-
-### Optional model gateway
-
-The [deployment guide](clue-service/README.md) covers the isolated Reskilll clue service, billing guard and public HTTPS origin. The app runs offline by default. Online builds request only a fixed household pack when the player asks. Review the pack before saving. The provider key belongs on the server. Camera, microphone, control learning and gesture decisions stay on the phone.
-
-## Local session records and backend (optional)
-
-The app stores at most **50** aggregate session records, with counters and timestamps but no raw audio/video. Users can view history, share its JSON document and, by explicit action, upload to a backend they configure. Gesture outcomes distinguish approved, Android-completed and cancelled/rejected actions.
-
-```bash
-cd backend
-npm test
-npm start
 ```
 
-The Node.js backend has **no third-party runtime dependencies**, works on Node 18+, and serves its local dashboard at `http://127.0.0.1:8787/` with totals, a 14-day activity chart, per-mode breakdown and recent sessions. It supports the shared versioned JSON schema, de-duplication, summary/filter endpoints, per-UTC-day activity aggregation and optional bearer-token authentication. It is a **development/trusted-network prototype**, not an internet-facing service or clinician portal.
-
-Full API details: [backend/README.md](backend/README.md).
-
-## Key architecture
-
-```text
-Player chooses a game action
-        |
-SessionController: accessible play / optional practice policy
-        |
-Android AccessibilityService → one-off approved swipe → supported game
-        |
-Android gesture callback → local aggregate history → share / optional upload
-
-Demo-only camera head turns or microphone tone → accessible action
-Cognitive direction recall → optional rehabilitation confirmation
-
-Future: actual capability measurement → player-approved mapping → runtime controls
-Future: clinician-approved physical / vocal exercise recognition
+```powershell
+# Windows PowerShell
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-## Current priorities
+With USB debugging enabled, connect the phone, approve its authorization prompt and check that ADB lists it as `device`.
 
-See [current device verification](docs/DEVICE_VERIFICATION.md) for independently observed results and remaining handset checks.
+```sh
+adb devices
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
 
-1. Verify the app, overlay and sensor controls on a physical phone, and document results.
-2. Verify the integrated MediaPipe hand and head calibration on physical devices, including missed tracking and held gestures.
-3. Verify personal acoustic word matching against unrelated speech, noise, permission denial and microphone interruption.
-4. Extend shared adaptive access beyond direct touch and touch scanning only after independent labelled trials and task-conflict checks; sensor practice cues are not access measurements.
-5. Support real external games with tested profiles and a compliant cross-app camera/microphone lifecycle.
-6. Validate accessibility, privacy, latency, false activations and clinician workflows before making rehabilitation effectiveness claims.
+Follow the [testing guide](docs/TESTING.md) and record the phone, Android version, game version and visible result of each action.
 
-Additional details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/TESTING.md](docs/TESTING.md), [BUILD_STATUS.md](BUILD_STATUS.md).
+<details>
+<summary>Prebuilt APK provenance and checksum</summary>
 
-**This is an engineering prototype, not a clinically validated treatment system.**
+The [Git LFS artifact](apk/SwarPlay-debug.apk) was built from [Android source commit 3e88203](https://github.com/jayvee2010/swar-play/commit/3e88203) with the clue origin above. The checksum applies to this downloadable debug build.
+
+SHA-256 · `282a18570d4797f5619802b6aff9bb43a90ae08565bfa37bef8abe90d4fd164d`
+
+</details>
