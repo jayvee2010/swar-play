@@ -19,7 +19,8 @@ import java.util.concurrent.Executors
 class FaceCueCamera(
     private val activity: ComponentActivity,
     private val onTurn: (FaceTurnDetector.Turn) -> Unit,
-    private val onStatus: (String) -> Unit
+    private val onStatus: (String) -> Unit,
+    private val onObservation: (Float?, Boolean) -> Unit = { _, _ -> }
 ) {
     private val turnDetector = FaceTurnDetector()
     private val mlKit = FaceDetection.getClient(
@@ -68,13 +69,18 @@ class FaceCueCamera(
             mlKit.process(InputImage.fromMediaImage(image, proxy.imageInfo.rotationDegrees))
                 .addOnSuccessListener { faces ->
                     if (!running) return@addOnSuccessListener
+                    val faceYaw = faces.singleOrNull()?.headEulerAngleY
+                    onObservation(faceYaw, faces.size == 1)
                     val event = turnDetector.observe(
-                        faces.singleOrNull()?.headEulerAngleY,
+                        faceYaw,
                         oneFace = faces.size == 1
                     )
                     if (event != null) onTurn(event)
                 }
-                .addOnFailureListener { onStatus("Face detection temporarily unavailable.") }
+                .addOnFailureListener {
+                    onObservation(null, false)
+                    onStatus("Face detection temporarily unavailable. Switch disarmed.")
+                }
                 .addOnCompleteListener { proxy.close() }
         } catch (e: Exception) {
             proxy.close()
