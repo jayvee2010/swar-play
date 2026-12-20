@@ -37,3 +37,12 @@ test("public endpoint is fixed and health probe never needs credentials",async()
  for (const [path,status] of [["/healthz",200],["/v1/card-packs/home?q=abc",400],["/chat",404],["/v1/card-packs/home",503]])
  assert.equal((await worker.fetch(new Request("https://example.org"+path),{})).status,status);
 });
+test("custom LLM_ENDPOINT and LLM_MODEL are forwarded cleanly",async t=>{
+ const env=fixture(t);
+ env.LLM_ENDPOINT="https://api.groq.com/openai/v1/chat/completions";
+ env.LLM_MODEL="llama-3.3-70b-versatile";
+ let seen;
+ const pack=await readPack(env,1,async(k,ep,m)=>{seen={k,ep,m};return content;});
+ assert.equal(pack.source,"generated");
+ assert.deepEqual(seen,{k:"fake",ep:env.LLM_ENDPOINT,m:env.LLM_MODEL});
+});

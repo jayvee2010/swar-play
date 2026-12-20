@@ -4,7 +4,12 @@
   "compatibility_date": "2026-01-01",
   "workers_dev": true,
   "preview_urls": false,
+  "vars": {
+    "LLM_ENDPOINT": "https://api.groq.com/openai/v1/chat/completions",
+    "LLM_MODEL": "openai/gpt-oss-120b",
+    "LLM_MAX_TOKENS": "2048"
+  },
   "d1_databases": [
-    { "binding": "DB", "database_name": "swarplay-clues", "database_id": "REPLACE_WITH_YOUR_DATABASE_ID" }
+    { "binding": "DB", "database_name": "swarplay-clues", "database_id": "e037aa69-dad3-4994-b740-1c7220218e63" }
   ]
 }
