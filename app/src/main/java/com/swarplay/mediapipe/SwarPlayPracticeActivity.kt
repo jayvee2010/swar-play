@@ -4,6 +4,8 @@ import com.swarplay.access.BoardSwitch
 import com.swarplay.access.BoardChoice
 import com.swarplay.adaptive.ActivityKind
 import com.swarplay.adaptive.AccessStore
+import com.swarplay.adaptive.AccessSetting
+import com.swarplay.adaptive.Route
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -38,6 +40,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -125,7 +129,7 @@ private fun SwarPlayPracticeRoot(
     var module by remember { mutableStateOf(initialModule) }
     val isHand = module == SwarPlayPracticeActivity.MODULE_HAND
     val freeOnly = initialModule == ActivityKind.FREE.name
-    val controls = remember(module) { AccessStore(context).plan(ActivityKind.valueOf(module)) }
+    var controls by remember(module) { mutableStateOf(AccessStore(context).plan(ActivityKind.valueOf(module))) }
     var manual by remember { mutableStateOf(freeOnly) }
     var step by remember { mutableStateOf(if (freeOnly) PracticeScreenStep.PLAY else PracticeScreenStep.INTRO) }
 
@@ -257,7 +261,12 @@ private fun SwarPlayPracticeRoot(
                     null -> Unit
                 }
             },
-            onError = { err -> statusMessage = err }
+            onError = { err ->
+                neutralSeen = false
+                handDetector.disarm()
+                headDetector.stop()
+                statusMessage = "$err Automatic confirmation stopped. Use manual confirmation or restart the camera."
+            }
         )
     }
 
@@ -301,7 +310,12 @@ private fun SwarPlayPracticeRoot(
                     null -> Unit
                 }
             },
-            onError = { err -> statusMessage = err }
+            onError = { err ->
+                neutralSeen = false
+                handDetector.disarm()
+                headDetector.stop()
+                statusMessage = "$err Automatic confirmation stopped. Use manual confirmation or restart the camera."
+            }
         )
     }
 
@@ -358,7 +372,7 @@ private fun SwarPlayPracticeRoot(
                                 }
                                 val upright = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
                                 if (upright !== bmp) bmp.recycle()
-                                val ts = System.currentTimeMillis()
+                                val ts = android.os.SystemClock.uptimeMillis()
                                 if (isHand) handEngine.detectAsync(upright, ts)
                                 else faceEngine.detectAsync(upright, ts)
                             } catch (_: Throwable) {
@@ -457,7 +471,7 @@ private fun SwarPlayPracticeRoot(
         if (session.state == SessionController.State.FREE_PLAY) {
             session.accessibleMove()?.let { executeMoveOnBoard(it, false) }
         } else if (session.state == SessionController.State.AWAITING_CUE) {
-            armedAt = System.currentTimeMillis()
+            armedAt = android.os.SystemClock.uptimeMillis()
             neutralSeen = false
             uncertaintyRecorded = false
             if (useCamera && isHand) {
@@ -769,6 +783,24 @@ private fun SwarPlayPracticeRoot(
                     }
 
                     SessionController.State.PAUSED -> {
+                        Text("Control for this session · ${controls.label}")
+                        if (controls.scanMs > 0) {
+                            if (controls.scanMs < 5000) OutlinedButton(onClick = {
+                                controls = controls.copy(access = controls.access.copy(
+                                    intervalMs = minOf(5000, controls.scanMs + 500)))
+                            }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Text("Slow scan by up to 500 ms")
+                            }
+                            OutlinedButton(onClick = {
+                                controls = controls.copy(access = AccessSetting(Route.DIRECT, 0))
+                            }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Text("Use direct touch")
+                            }
+                        } else OutlinedButton(onClick = {
+                            controls = controls.copy(access = AccessSetting(Route.TOUCH, 2000))
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text("Use one-button scan · 2000 ms")
+                        }
                         Button(
                             onClick = { session.resume(); sessionTick++ },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
@@ -823,7 +855,8 @@ private fun SwarPlayPracticeRoot(
                                     onClick = {
                                         chooseDirection(dir)
                                     },
-                                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 56.dp)
+                                        .semantics { contentDescription = "Move ${dir.name.lowercase()}" },
                                     shape = RoundedCornerShape(12.dp)
                                 ) { Text(dir.name.take(1), fontSize = 18.sp, fontWeight = FontWeight.Bold) }
                             }
@@ -844,6 +877,13 @@ private fun SwarPlayPracticeRoot(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (currentState in setOf(SessionController.State.READY, SessionController.State.FREE_PLAY)) {
+                        OutlinedButton(onClick = {
+                            session.pause()
+                            handDetector.disarm(); headDetector.stop()
+                            sessionTick++
+                        }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Pause") }
+                    }
                     OutlinedButton(
                         onClick = { board = Game2048Board(); statusMessage = "Board reset." },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)

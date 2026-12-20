@@ -38,12 +38,10 @@ jobs:
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Build APK and run unit tests
+      - name: Build APK, run unit tests and lint
         env:
           SWARPLAY_CLUE_ORIGIN: ${{ vars.SWARPLAY_CLUE_ORIGIN }}
-        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -58,9 +56,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Run backend tests
         working-directory: backend
+        run: node --test
+      - name: Run optional Cloudflare relay tests
+        working-directory: cloudflare
         run: node --test
       - name: Verify the backend starts
         working-directory: backend

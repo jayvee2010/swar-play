@@ -16,7 +16,7 @@ class HandLandmarkerEngine(
     private var landmarker: HandLandmarker? = null
     private var lastTs = 0L
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
-    private var generation = 0L
+    @Volatile private var generation = 0L
 
     fun initialize() {
         if (landmarker != null) return
@@ -44,22 +44,25 @@ class HandLandmarkerEngine(
                     val frame = HandDetectionFrame(result.timestampMs(), hands)
                         ui.post { if (token == generation) onResult(frame) }
                 }
-                .setErrorListener { onError(it.message ?: "Hand Landmarker error") }
+                .setErrorListener { error ->
+                    ui.post { if (token == generation) onError(error.message ?: "Hand Landmarker error") }
+                }
                 .build()
             landmarker = HandLandmarker.createFromOptions(context, opts)
         } catch (t: Throwable) {
-            onError("Hand model init failed: ${t.message}")
+            ui.post { if (token == generation) onError("Hand model init failed: ${t.message}") }
         }
     }
 
     fun detectAsync(bitmap: Bitmap, timestampMs: Long) {
         val inst = landmarker ?: return
+        val token = generation
         val ts = if (timestampMs <= lastTs) lastTs + 1L else timestampMs
         lastTs = ts
         try {
             inst.detectAsync(BitmapImageBuilder(bitmap).build(), ts)
         } catch (t: Throwable) {
-            onError("Hand inference error: ${t.message}")
+            ui.post { if (token == generation) onError("Hand inference error: ${t.message}") }
         }
     }
 
@@ -78,7 +81,7 @@ class FaceLandmarkerEngine(
     private var landmarker: FaceLandmarker? = null
     private var lastTs = 0L
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
-    private var generation = 0L
+    @Volatile private var generation = 0L
 
     fun initialize() {
         if (landmarker != null) return
@@ -104,22 +107,25 @@ class FaceLandmarkerEngine(
                         ui.post { if (token == generation) onResult(frame) }
                     }
                 }
-                .setErrorListener { onError(it.message ?: "Face Landmarker error") }
+                .setErrorListener { error ->
+                    ui.post { if (token == generation) onError(error.message ?: "Face Landmarker error") }
+                }
                 .build()
             landmarker = FaceLandmarker.createFromOptions(context, opts)
         } catch (t: Throwable) {
-            onError("Face model init failed: ${t.message}")
+            ui.post { if (token == generation) onError("Face model init failed: ${t.message}") }
         }
     }
 
     fun detectAsync(bitmap: Bitmap, timestampMs: Long) {
         val inst = landmarker ?: return
+        val token = generation
         val ts = if (timestampMs <= lastTs) lastTs + 1L else timestampMs
         lastTs = ts
         try {
             inst.detectAsync(BitmapImageBuilder(bitmap).build(), ts)
         } catch (t: Throwable) {
-            onError("Face inference error: ${t.message}")
+            ui.post { if (token == generation) onError("Face inference error: ${t.message}") }
         }
     }
 
