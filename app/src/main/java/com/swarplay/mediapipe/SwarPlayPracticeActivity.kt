@@ -1,0 +1,964 @@
+package com.swarplay.mediapipe
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import com.swarplay.core.*
+import com.swarplay.data.RehabPlanStore
+import com.swarplay.data.SessionSummaryStore
+import kotlinx.coroutines.delay
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/**
+ * Full end-to-end playable SwarPlay experience for Modules 01 (Hand) and 02 (Head):
+ *   1. Select module (Hand or Head)
+ *   2. Real front-camera MediaPipe calibration (rest vs comfortable movement + overlap check)
+ *   3. Play the built-in 2048 board via SessionController:
+ *        - Player picks intended direction (LEFT / UP / RIGHT / DOWN)
+ *        - Pending direction stays visible (never altered by detector)
+ *        - Head cue side is independent (e.g. pick LEFT, cue RIGHT -> turn RIGHT -> board moves LEFT)
+ *        - Real MediaPipe detection confirms once, executes exactly ONE move, waits for neutral
+ *        - Prompt counter, Rest countdown, Pause/Resume, Manual Fallback, Skip, Cancel, Stop
+ *        - Automatically continues into Free Play once prompt cap is reached
+ *   4. Factual Session Summary saved to SessionSummaryStore (visible in Home history/export/backend)
+ */
+class SwarPlayPracticeActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val initialMode = intent.getStringExtra(EXTRA_MODULE) ?: MODULE_HAND
+        setContent {
+            MaterialTheme(colorScheme = swarPlayLightColors()) {
+                SwarPlayPracticeRoot(
+                    initialModule = initialMode,
+                    onExit = { finish() }
+                )
+            }
+        }
+    }
+
+    companion object {
+        const val EXTRA_MODULE = "extra_module"
+        const val MODULE_HAND = "HAND"
+        const val MODULE_HEAD = "HEAD"
+
+        fun createIntent(context: Context, module: String): Intent =
+            Intent(context, SwarPlayPracticeActivity::class.java).putExtra(EXTRA_MODULE, module)
+    }
+}
+
+private enum class PracticeScreenStep {
+    INTRO,
+    CALIBRATE,
+    PLAY,
+    SUMMARY
+}
+
+private fun swarPlayLightColors() = lightColorScheme(
+    primary = Color(0xFF0E6F74),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFCDECEF),
+    onPrimaryContainer = Color(0xFF002022),
+    secondary = Color(0xFFB55D00),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFFE5C7),
+    onSecondaryContainer = Color(0xFF2B1500),
+    error = Color(0xFFB3261E),
+    onError = Color.White,
+    background = Color(0xFFF6F9F9),
+    surface = Color.White
+)
+
+@Composable
+private fun SwarPlayPracticeRoot(
+    initialModule: String,
+    onExit: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    val calStore = remember { CalibrationStore(context) }
+    val savedPlan = remember { RehabPlanStore(context).load() }
+    val summaryStore = remember { SessionSummaryStore(context) }
+
+    var module by remember { mutableStateOf(initialModule) }
+    val isHand = module == SwarPlayPracticeActivity.MODULE_HAND
+    var step by remember { mutableStateOf(PracticeScreenStep.INTRO) }
+
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    // Session & game state
+    val session = remember { SessionController() }
+    var sessionTick by remember { mutableIntStateOf(0) } // bumps UI on SessionController mutations
+    var sessionSaved by remember { mutableStateOf(false) }
+    var promptLimit by remember { mutableIntStateOf(savedPlan.promptLimit.coerceIn(1, 20)) }
+    var restEvery by remember { mutableIntStateOf(savedPlan.restEvery.coerceIn(0, 10)) }
+    var restSeconds by remember { mutableIntStateOf(savedPlan.restSeconds.coerceIn(0, 60)) }
+    var restRemainingSec by remember { mutableIntStateOf(0) }
+
+    var board by remember { mutableStateOf(Game2048Board()) }
+    var statusMessage by remember { mutableStateOf("On-device camera only. Zero video or photos stored.") }
+    var cameraRunning by remember { mutableStateOf(false) }
+    var summarySnapshot by remember { mutableStateOf<SessionSummary?>(null) }
+
+    // Hand state
+    val handAnalyzer = remember { HandMovementAnalyzer() }
+    val handDetector = remember { HandGestureDetector() }
+    var handProfile by remember { mutableStateOf(calStore.loadHand() ?: HandCalibrationProfile()) }
+    var selectedHand by remember { mutableStateOf(handProfile.selectedHand) }
+    var handFrame by remember { mutableStateOf<HandDetectionFrame?>(null) }
+    var handFeatures by remember { mutableStateOf<HandMovementFeatures?>(null) }
+    val handRestSamples = remember { mutableStateListOf<Float>() }
+    val handOpenSamples = remember { mutableStateListOf<Float>() }
+
+    // Head state
+    val headAnalyzer = remember { HeadPoseAnalyzer() }
+    val headDetector = remember { HeadOrientationDetector() }
+    val loadedHead = remember { calStore.loadHead() }
+    var headProfile by remember { mutableStateOf(loadedHead?.first ?: HeadCalibrationProfile()) }
+    var mirrorPreview by remember { mutableStateOf(loadedHead?.second ?: true) }
+    var headCueSide by remember { mutableStateOf(HeadCueSide.RIGHT) }
+    var faceFrame by remember { mutableStateOf<FaceDetectionFrame?>(null) }
+    var headFeatures by remember { mutableStateOf<HeadPoseFeatures?>(null) }
+    val headNeutralSamples = remember { mutableStateListOf<Float>() }
+    val headLeftSamples = remember { mutableStateListOf<Float>() }
+    val headRightSamples = remember { mutableStateListOf<Float>() }
+
+    // Camera plumbing
+    var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var executor by remember { mutableStateOf<ExecutorService?>(null) }
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
+
+    fun saveSessionIfNeeded(reason: String) {
+        if (sessionSaved) return
+        if (session.startedAtMillis == null) return
+        val snap = SessionSummary.from(session, endedAtMillis = System.currentTimeMillis())
+        summarySnapshot = snap
+        summaryStore.append(snap)
+        sessionSaved = true
+        statusMessage = "$reason Session saved to history."
+    }
+
+    fun executeMoveOnBoard(action: GameAction, fromFallback: Boolean) {
+        val prev = board
+        val next = board.move(action)
+        board = next
+        if (next.moves > prev.moves) {
+            session.reportGestureCompleted()
+            statusMessage = if (fromFallback) {
+                "Manual fallback confirmed — moved ${action.name}."
+            } else {
+                "Movement recognised — moved ${action.name}!"
+            }
+        } else {
+            session.reportGestureCancelled()
+            statusMessage = "${action.name} cannot slide tiles on this board. Choose another direction."
+        }
+        sessionTick++
+    }
+
+    fun onVerifiedMovementDetected(detail: String) {
+        if (step != PracticeScreenStep.PLAY) return
+        if (session.state != SessionController.State.AWAITING_CUE) return
+        val confirmed = session.confirm(RecognitionStatus.DETECTED) ?: return
+        executeMoveOnBoard(confirmed, fromFallback = false)
+        // Detector disarms automatically inside HandGestureDetector / HeadOrientationDetector
+        // until a distinct return to neutral occurs.
+        statusMessage = "$detail Confirmed ${confirmed.name}!"
+        sessionTick++
+    }
+
+    val handEngine = remember {
+        HandLandmarkerEngine(
+            context = context,
+            onResult = { frame ->
+                handFrame = frame
+                val f = handAnalyzer.analyze(frame, selectedHand)
+                handFeatures = f
+                val ev = handDetector.process(f)
+                when (ev) {
+                    is DetectorEvent.MovementDetected -> {
+                        onVerifiedMovementDetected("Hand opening detected.")
+                    }
+                    is DetectorEvent.Uncertain -> {
+                        if (session.state == SessionController.State.AWAITING_CUE) {
+                            session.confirm(RecognitionStatus.UNCERTAIN)
+                            statusMessage = ev.reason
+                            sessionTick++
+                        }
+                    }
+                    is DetectorEvent.StatusChanged -> {
+                        if (ev.state == TrackingState.RETURN_TO_NEUTRAL && session.state == SessionController.State.READY) {
+                            statusMessage = "Hand returned to neutral. Pick your next direction."
+                        }
+                    }
+                    null -> Unit
+                }
+            },
+            onError = { err -> statusMessage = err }
+        )
+    }
+
+    val faceEngine = remember {
+        FaceLandmarkerEngine(
+            context = context,
+            onResult = { frame ->
+                faceFrame = frame
+                val f = headAnalyzer.analyze(
+                    frame = frame,
+                    neutralYawDeg = headProfile.neutralYawDeg,
+                    leftThresholdRelDeg = headProfile.leftTriggerRelDeg,
+                    rightThresholdRelDeg = headProfile.rightTriggerRelDeg
+                )
+                headFeatures = f
+                val ev = headDetector.process(f)
+                when (ev) {
+                    is DetectorEvent.MovementDetected -> {
+                        onVerifiedMovementDetected("Head orientation toward ${headCueSide.label.lowercase()} detected.")
+                    }
+                    is DetectorEvent.Uncertain -> {
+                        if (session.state == SessionController.State.AWAITING_CUE) {
+                            session.confirm(RecognitionStatus.UNCERTAIN)
+                            statusMessage = ev.reason
+                            sessionTick++
+                        }
+                    }
+                    is DetectorEvent.StatusChanged -> {
+                        if (ev.state == TrackingState.RETURN_TO_NEUTRAL && session.state == SessionController.State.READY) {
+                            statusMessage = "Head returned to neutral. Pick your next direction."
+                        }
+                    }
+                    null -> Unit
+                }
+            },
+            onError = { err -> statusMessage = err }
+        )
+    }
+
+    fun stopCamera() {
+        handDetector.disarm()
+        headDetector.stop()
+        runCatching { cameraProvider?.unbindAll() }
+        cameraProvider = null
+        executor?.shutdownNow()
+        executor = null
+        handEngine.close()
+        faceEngine.close()
+        cameraRunning = false
+    }
+
+    fun startCamera() {
+        stopCamera()
+        val pv = previewViewRef ?: return
+        if (isHand) {
+            handDetector.updateProfile(handProfile)
+            handEngine.initialize()
+        } else {
+            headDetector.updateProfile(headProfile)
+            faceEngine.initialize()
+        }
+        val exec = Executors.newSingleThreadExecutor()
+        executor = exec
+        val future = ProcessCameraProvider.getInstance(context)
+        future.addListener({
+            try {
+                val p = future.get()
+                cameraProvider = p
+                p.unbindAll()
+                val preview = Preview.Builder().build().also { it.surfaceProvider = pv.surfaceProvider }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    .build()
+                    .also { ia ->
+                        ia.setAnalyzer(exec) { proxy ->
+                            try {
+                                val bmp = proxy.toBitmap()
+                                val m = Matrix().apply {
+                                    if (proxy.imageInfo.rotationDegrees != 0) {
+                                        postRotate(proxy.imageInfo.rotationDegrees.toFloat())
+                                    }
+                                    if (mirrorPreview) {
+                                        postScale(-1f, 1f, bmp.width / 2f, bmp.height / 2f)
+                                    }
+                                }
+                                val upright = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+                                if (upright !== bmp) bmp.recycle()
+                                val ts = System.currentTimeMillis()
+                                if (isHand) handEngine.detectAsync(upright, ts)
+                                else faceEngine.detectAsync(upright, ts)
+                            } catch (_: Throwable) {
+                                // Safely drop malformed frame without faking recognition.
+                            } finally {
+                                proxy.close()
+                            }
+                        }
+                    }
+                p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis)
+                cameraRunning = true
+                statusMessage = if (isHand) "Front camera active — MediaPipe Hand Landmarker." else "Front camera active — MediaPipe Face Landmarker."
+            } catch (t: Throwable) {
+                statusMessage = "Camera unavailable: ${t.message ?: "check permissions"}"
+                stopCamera()
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasCameraPermission = granted
+        if (granted) {
+            step = PracticeScreenStep.CALIBRATE
+        } else {
+            statusMessage = "Camera permission denied. You can still play using manual confirmation or Free Play."
+            step = PracticeScreenStep.PLAY
+            val plan = RehabPlan(if (isHand) Cue.HAND_OPEN else Cue.HEAD_RIGHT, promptLimit, restEvery, restSeconds)
+            session.start(PlayMode.REHABILITATION, plan)
+            sessionSaved = false
+            sessionTick++
+        }
+    }
+
+    // Rest timer ticker
+    LaunchedEffect(sessionTick, session.state) {
+        while (session.state == SessionController.State.RESTING) {
+            val until = session.restUntilMillis ?: break
+            val rem = ((until - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(0)
+            restRemainingSec = rem
+            if (rem <= 0) {
+                session.updateRest()
+                sessionTick++
+                break
+            }
+            delay(400L)
+        }
+    }
+
+    // Auto-start camera when entering CALIBRATE or PLAY with permission
+    LaunchedEffect(step, hasCameraPermission, module, mirrorPreview) {
+        if (hasCameraPermission && (step == PracticeScreenStep.CALIBRATE || step == PracticeScreenStep.PLAY)) {
+            delay(150L)
+            startCamera()
+        } else {
+            stopCamera()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { stopCamera() }
+    }
+
+    // Read session state reactive to sessionTick
+    val currentState = remember(sessionTick) { session.state }
+    val pendingAction = remember(sessionTick) { session.pendingAction }
+    val promptsUsed = remember(sessionTick) { session.promptsUsed }
+
+    fun startPracticeSessionNow() {
+        val cue = if (isHand) Cue.HAND_OPEN else if (headCueSide == HeadCueSide.LEFT) Cue.HEAD_LEFT else Cue.HEAD_RIGHT
+        val plan = RehabPlan(cue, promptLimit, restEvery, restSeconds)
+        session.start(PlayMode.REHABILITATION, plan)
+        sessionSaved = false
+        board = Game2048Board(cells = Game2048Board.deterministicDemoBoard())
+        statusMessage = "Choose your next game direction on the controls below."
+        step = PracticeScreenStep.PLAY
+        sessionTick++
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Header row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (isHand) "Hand Movement · 2048" else "Head Movement · 2048",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "The player picks the move. Camera confirms only.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            if (step == PracticeScreenStep.PLAY) {
+                Button(
+                    onClick = {
+                        session.stop()
+                        stopCamera()
+                        saveSessionIfNeeded("Stopped by player.")
+                        step = PracticeScreenStep.SUMMARY
+                        sessionTick++
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("STOP") }
+            }
+        }
+
+        when (step) {
+            PracticeScreenStep.INTRO -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { module = SwarPlayPracticeActivity.MODULE_HAND },
+                        colors = if (isHand) ButtonDefaults.buttonColors() else ButtonDefaults.outlinedButtonColors(),
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                    ) { Text("Hand Movement") }
+                    Button(
+                        onClick = { module = SwarPlayPracticeActivity.MODULE_HEAD },
+                        colors = if (!isHand) ButtonDefaults.buttonColors() else ButtonDefaults.outlinedButtonColors(),
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                    ) { Text("Head Movement") }
+                }
+
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            if (isHand) "Module 01 — Comfortable Hand Opening" else "Module 02 — Head Orientation to Cue",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            if (isHand) {
+                                "Uses MediaPipe Hand Landmarker on-device to detect a comfortable hand-opening/release event confirming the game direction YOU choose."
+                            } else {
+                                "Uses MediaPipe Face Landmarker on-device to detect a comfortable head orientation toward an independent left/right cue — confirming the game direction YOU choose."
+                            }
+                        )
+                        Text("• Frames stay strictly on this phone (zero uploads, zero recordings).", style = MaterialTheme.typography.bodySmall)
+                        Text("• Does not diagnose, measure strength, prove visual attention, or claim clinical recovery.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
+                // Sample plan config
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Sample Practice Limits (demo only, not a prescription)", style = MaterialTheme.typography.titleSmall)
+                        Text("Prompts: $promptLimit · Rest every: ${if (restEvery == 0) "Off" else "$restEvery"} · Rest: ${restSeconds}s")
+                        Slider(value = promptLimit.toFloat(), onValueChange = { promptLimit = it.toInt() }, valueRange = 1f..10f)
+                        if (!isHand) {
+                            Text("Orientation cue side (independent of game direction):")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                HeadCueSide.entries.forEach { s ->
+                                    FilterChip(selected = headCueSide == s, onClick = { headCueSide = s }, label = { Text(s.label) })
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        if (hasCameraPermission) step = PracticeScreenStep.CALIBRATE
+                        else permissionLauncher.launch(Manifest.permission.CAMERA)
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) { Text("Calibrate Camera & Start") }
+
+                if ((isHand && handProfile.autoConfirmEnabled) || (!isHand && headProfile.acceptedSides.isNotEmpty())) {
+                    OutlinedButton(
+                        onClick = { startPracticeSessionNow() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    ) { Text("Use Saved Calibration & Play 2048") }
+                }
+
+                OutlinedButton(
+                    onClick = { startPracticeSessionNow() },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                ) { Text("Skip Calibration (Play with Manual Fallback)") }
+
+                OutlinedButton(
+                    onClick = onExit,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) { Text("Back to Home") }
+            }
+
+            PracticeScreenStep.CALIBRATE -> {
+                CameraWithOverlay(
+                    onPreviewReady = { previewViewRef = it },
+                    isHand = isHand,
+                    handFrame = handFrame,
+                    faceFrame = faceFrame
+                )
+                Text(statusMessage, style = MaterialTheme.typography.bodyMedium)
+
+                if (isHand) {
+                    val liveVal = handFeatures?.opennessSignal ?: 0f
+                    SignalBar("Live hand-opening signal", liveVal, handProfile.triggerThreshold.takeIf { handProfile.autoConfirmEnabled }, 1.0f)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        HandSide.entries.forEach { s ->
+                            FilterChip(selected = selectedHand == s, onClick = { selectedHand = s }, label = { Text(s.label) })
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = {
+                                handFeatures?.takeIf { it.handPresence }?.let { handRestSamples.add(it.opennessSignal) }
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                        ) { Text("Rest (${handRestSamples.size}/3)") }
+                        OutlinedButton(
+                            onClick = {
+                                handFeatures?.takeIf { it.handPresence }?.let { handOpenSamples.add(it.opennessSignal) }
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                        ) { Text("Open (${handOpenSamples.size}/3)") }
+                    }
+                    Button(
+                        onClick = {
+                            val built = HandCalibrationProfile.build(selectedHand, handRestSamples.toList(), handOpenSamples.toList())
+                            handProfile = built
+                            calStore.saveHand(built)
+                            handDetector.updateProfile(built)
+                            statusMessage = built.summaryMessage
+                            startPracticeSessionNow()
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("Save Hand Calibration & Play 2048") }
+                } else {
+                    val neutralYaw = headNeutralSamples.average().toFloat().takeIf { !it.isNaN() } ?: headProfile.neutralYawDeg
+                    val relYaw = (headFeatures?.yawDeg ?: 0f) - neutralYaw
+                    Text("Live relative yaw: ${"%.1f".format(relYaw)}° · ${if (headFeatures?.usedMatrix == true) "4×4 pose matrix" else "landmark fallback"}")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Mirror front camera")
+                        Switch(checked = mirrorPreview, onCheckedChange = { mirrorPreview = it })
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { headFeatures?.takeIf { it.facePresence }?.let { headNeutralSamples.add(it.yawDeg) } },
+                            modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                        ) { Text("Neutral (${headNeutralSamples.size})") }
+                        OutlinedButton(
+                            onClick = { headFeatures?.takeIf { it.facePresence }?.let { headLeftSamples.add(relYaw) } },
+                            modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                        ) { Text("Left (${headLeftSamples.size})") }
+                        OutlinedButton(
+                            onClick = { headFeatures?.takeIf { it.facePresence }?.let { headRightSamples.add(relYaw) } },
+                            modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                        ) { Text("Right (${headRightSamples.size})") }
+                    }
+                    Button(
+                        onClick = {
+                            val built = HeadCalibrationProfile.build(
+                                neutralYawDeg = neutralYaw,
+                                neutralPitchDeg = headFeatures?.pitchDeg ?: 0f,
+                                neutralAbsoluteSamplesDeg = headNeutralSamples.toList(),
+                                leftRelativeSamplesDeg = headLeftSamples.toList(),
+                                rightRelativeSamplesDeg = headRightSamples.toList()
+                            )
+                            headProfile = built
+                            calStore.saveHead(built, mirrorPreview)
+                            headDetector.updateProfile(built)
+                            statusMessage = built.summaryMessage
+                            startPracticeSessionNow()
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("Save Head Calibration & Play 2048") }
+                }
+
+                OutlinedButton(
+                    onClick = { startPracticeSessionNow() },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) { Text("Skip Calibration (Manual Fallback)") }
+                OutlinedButton(
+                    onClick = { stopCamera(); step = PracticeScreenStep.INTRO },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) { Text("Back") }
+            }
+
+            PracticeScreenStep.PLAY -> {
+                // Top status chips: mode + prompt counter + score
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(8.dp)) {
+                        Text(
+                            when (currentState) {
+                                SessionController.State.FREE_PLAY -> "FREE PLAY (Practice done)"
+                                SessionController.State.PAUSED -> "PAUSED"
+                                SessionController.State.RESTING -> "RESTING (${restRemainingSec}s)"
+                                else -> "Prompts: $promptsUsed / $promptLimit"
+                            },
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                    Text("Score: ${board.score} · Moves: ${board.moves}", style = MaterialTheme.typography.titleSmall)
+                }
+
+                // Live 2048 board
+                Game2048BoardView(board = board)
+
+                // Independent Head orientation cue banner when awaiting movement
+                if (!isHand && currentState == SessionController.State.AWAITING_CUE && pendingAction != null) {
+                    HeadCueTargetBanner(cueSide = headCueSide)
+                }
+
+                // Pending move card
+                if (currentState == SessionController.State.AWAITING_CUE && pendingAction != null) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Pending move: ${pendingAction.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (isHand) "Open your hand comfortably to confirm ${pendingAction.name}."
+                                else "Turn comfortably toward the ${headCueSide.label.lowercase()} to confirm ${pendingAction.name}.",
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+
+                // Compact live camera preview during practice (released in Free Play)
+                if (currentState != SessionController.State.FREE_PLAY && hasCameraPermission) {
+                    CameraWithOverlay(
+                        onPreviewReady = { previewViewRef = it },
+                        isHand = isHand,
+                        handFrame = handFrame,
+                        faceFrame = faceFrame,
+                        heightDp = 150
+                    )
+                }
+
+                Text(statusMessage, style = MaterialTheme.typography.bodyMedium)
+
+                // Controls based on SessionController state
+                when (currentState) {
+                    SessionController.State.RESTING -> {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Brief rest: ${restRemainingSec}s remaining", style = MaterialTheme.typography.titleMedium)
+                                Text("Take your time. You can end practice anytime and keep playing in Free Play.")
+                                OutlinedButton(onClick = {
+                                    session.pause()
+                                    handDetector.disarm(); headDetector.stop()
+                                    sessionTick++
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Pause") }
+                            }
+                        }
+                    }
+
+                    SessionController.State.PAUSED -> {
+                        Button(
+                            onClick = { session.resume(); sessionTick++ },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        ) { Text("Resume") }
+                    }
+
+                    SessionController.State.AWAITING_CUE -> {
+                        Button(
+                            onClick = {
+                                val moved = session.skipAndMove()
+                                handDetector.disarm(); headDetector.stop()
+                                if (moved != null) executeMoveOnBoard(moved, fromFallback = true)
+                                sessionTick++
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                        ) { Text("Play this move (Manual Fallback)") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = {
+                                    session.pause()
+                                    handDetector.disarm(); headDetector.stop()
+                                    statusMessage = "Paused. Pending move cleared."
+                                    sessionTick++
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) { Text("Pause / Cancel") }
+                            OutlinedButton(
+                                onClick = {
+                                    step = PracticeScreenStep.CALIBRATE
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) { Text("Recalibrate") }
+                        }
+                    }
+
+                    SessionController.State.READY,
+                    SessionController.State.FREE_PLAY -> {
+                        Text(
+                            if (currentState == SessionController.State.FREE_PLAY) {
+                                "Free Play — choose any direction to move immediately:"
+                            } else {
+                                "Step 1 — Choose your intended game direction:"
+                            },
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf(GameAction.LEFT, GameAction.UP, GameAction.RIGHT, GameAction.DOWN).forEach { dir ->
+                                Button(
+                                    onClick = {
+                                        if (session.choose(dir)) {
+                                            if (session.state == SessionController.State.FREE_PLAY) {
+                                                val moved = session.accessibleMove()
+                                                if (moved != null) executeMoveOnBoard(moved, fromFallback = false)
+                                            } else if (session.state == SessionController.State.AWAITING_CUE) {
+                                                if (isHand) {
+                                                    handDetector.updateProfile(handProfile)
+                                                    handDetector.arm()
+                                                } else {
+                                                    headDetector.updateProfile(headProfile)
+                                                    headDetector.presentCue(headCueSide)
+                                                }
+                                                statusMessage = "Move ${dir.name} is ready. Perform your movement or tap Play this move."
+                                            }
+                                            sessionTick++
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) { Text(dir.name.take(1), fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                            }
+                        }
+                        if (currentState == SessionController.State.FREE_PLAY) {
+                            OutlinedButton(
+                                onClick = {
+                                    stopCamera()
+                                    saveSessionIfNeeded("Practice complete.")
+                                    step = PracticeScreenStep.SUMMARY
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) { Text("Finish & View Session Summary") }
+                        }
+                    }
+
+                    SessionController.State.STOPPED -> Unit
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { board = Game2048Board(); statusMessage = "Board reset." },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) { Text("Reset 2048") }
+                    OutlinedButton(
+                        onClick = {
+                            session.stop()
+                            stopCamera()
+                            saveSessionIfNeeded("Session finished.")
+                            step = PracticeScreenStep.SUMMARY
+                            sessionTick++
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) { Text("End Session") }
+                }
+            }
+
+            PracticeScreenStep.SUMMARY -> {
+                val snap = summarySnapshot
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Session Summary (factual counts only)", style = MaterialTheme.typography.titleLarge)
+                        if (snap != null) {
+                            Text("Prompts used: ${snap.promptsUsed}")
+                            Text("Recognised voluntary events: ${snap.confirmedPracticeCues}")
+                            Text("Uncertain events: ${snap.uncertainPracticeCues}")
+                            Text("Skipped / manual fallback: ${snap.skippedPracticeCues}")
+                            Text("Approved moves: ${snap.approvedMoves}")
+                            Text("Completed board moves: ${snap.completedMoves}")
+                            Text("Cancelled / blocked moves: ${snap.cancelledMoves}")
+                        }
+                        Text("No clinical, strength, attention, or recovery scores are calculated.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Button(
+                    onClick = { startPracticeSessionNow() },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                ) { Text("Play Again") }
+                OutlinedButton(
+                    onClick = onExit,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                ) { Text("Back to Home (History Saved)") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraWithOverlay(
+    onPreviewReady: (PreviewView) -> Unit,
+    isHand: Boolean,
+    handFrame: HandDetectionFrame?,
+    faceFrame: FaceDetectionFrame?,
+    heightDp: Int = 220
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(heightDp.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.Black)
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                PreviewView(ctx).apply {
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                    onPreviewReady(this)
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            if (isHand) {
+                handFrame?.detectedHands?.firstOrNull()?.imageLandmarks?.forEach { pt ->
+                    drawCircle(Color(0xFF4FB6BB), radius = 7f, center = Offset(pt.x * size.width, pt.y * size.height))
+                }
+            } else {
+                val pts = faceFrame?.imageLandmarks.orEmpty()
+                listOf(1, 33, 263, 234, 454, 10, 152).forEach { i ->
+                    pts.getOrNull(i)?.let { pt ->
+                        drawCircle(Color(0xFFFFBA6B), radius = 8f, center = Offset(pt.x * size.width, pt.y * size.height))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeadCueTargetBanner(cueSide: HeadCueSide) {
+    val color = MaterialTheme.colorScheme.secondary
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(BorderStroke(2.dp, color), RoundedCornerShape(14.dp))
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (cueSide == HeadCueSide.LEFT) Arrangement.Start else Arrangement.End
+    ) {
+        if (cueSide == HeadCueSide.LEFT) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(color))
+            Spacer(Modifier.width(10.dp))
+            Text("TURN LEFT (orientation cue)", fontWeight = FontWeight.Bold)
+        } else {
+            Text("TURN RIGHT (orientation cue)", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.size(34.dp).clip(CircleShape).background(color))
+        }
+    }
+}
+
+@Composable
+private fun SignalBar(label: String, value: Float, trigger: Float?, max: Float) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "$label: ${"%.2f".format(value)}" + (trigger?.let { " (trigger: ${"%.2f".format(it)})" } ?: ""),
+            style = MaterialTheme.typography.bodySmall
+        )
+        LinearProgressIndicator(
+            progress = { (value / max.coerceAtLeast(0.01f)).coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
+        )
+    }
+}
+
+@Composable
+private fun Game2048BoardView(board: Game2048Board) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFFBBADA0))
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        for (r in 0 until 4) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (c in 0 until 4) {
+                    val v = board.valueAt(r, c)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(tileColor(v)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (v > 0) {
+                            Text(
+                                text = v.toString(),
+                                color = if (v <= 4) Color(0xFF776E65) else Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = if (v >= 1024) 16.sp else 20.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun tileColor(value: Int): Color = when (value) {
+    0 -> Color(0xFFCDC1B4)
+    2 -> Color(0xFFEEE4DA)
+    4 -> Color(0xFFEDE0C8)
+    8 -> Color(0xFFF2B179)
+    16 -> Color(0xFFF59563)
+    32 -> Color(0xFFF67C5F)
+    64 -> Color(0xFFF65E3B)
+    128 -> Color(0xFFEDCF72)
+    256 -> Color(0xFFEDCC61)
+    512 -> Color(0xFFEDC850)
+    else -> Color(0xFFEDC22E)
+}

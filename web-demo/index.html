@@ -1,0 +1,1006 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SwarPlay — Playable Hand & Head 2048 (Localhost)</title>
+<style>
+  :root {
+    --bg: #eef4f5;
+    --surface: #ffffff;
+    --text: #102022;
+    --muted: #4b6164;
+    --primary: #0b6b70;
+    --primary-dark: #074f53;
+    --primary-soft: #d3f0f2;
+    --amber: #c26100;
+    --amber-soft: #ffe8cc;
+    --danger: #b3261e;
+    --border: #d0dfe1;
+    --board: #a99b8d;
+    --shadow: 0 8px 28px rgba(11, 56, 60, 0.08);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: radial-gradient(circle at top left, #e2f2f3 0%, var(--bg) 52%, #f7f4ee 100%);
+    color: var(--text); line-height: 1.45; min-height: 100vh;
+  }
+  header {
+    background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 20;
+  }
+  header h1 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.02em; color: var(--primary-dark); }
+  header .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; letter-spacing: 0.02em;
+    background: var(--primary-soft); color: #00383b; border: 1px solid #b5dfe2;
+  }
+  .pill.amber { background: var(--amber-soft); color: #542800; border-color: #f4d0a6; }
+  main {
+    max-width: 1180px; margin: 22px auto; padding: 0 18px 40px;
+    display: grid; grid-template-columns: 1.06fr 0.94fr; gap: 22px; align-items: start;
+  }
+  @media (max-width: 880px) { main { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; padding: 20px; box-shadow: var(--shadow);
+  }
+  .tabs {
+    display: flex; gap: 6px; margin-bottom: 14px;
+    background: #edf4f4; padding: 5px; border-radius: 14px;
+  }
+  .tabs button { border: none; background: transparent; min-height: 42px; }
+  .tabs button.active {
+    background: var(--primary); color: #fff;
+    box-shadow: 0 4px 12px rgba(11, 107, 112, 0.25);
+  }
+  button {
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    padding: 10px 14px; border-radius: 12px; font-size: 14px; font-weight: 600;
+    cursor: pointer; min-height: 44px; transition: transform .06s ease, box-shadow .12s ease;
+  }
+  button:hover:not(:disabled) { box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08); }
+  button:active:not(:disabled) { transform: scale(.97); }
+  button.primary {
+    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+    color: #fff; border-color: var(--primary-dark);
+  }
+  button.amber {
+    background: linear-gradient(135deg, #d97200 0%, var(--amber) 100%);
+    color: #fff; border-color: var(--amber);
+  }
+  button.danger { background: var(--danger); color: #fff; border-color: #8f1d17; }
+  button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+  button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .grow { flex: 1; }
+  .cam-wrap {
+    position: relative; width: 100%; aspect-ratio: 4/3; background: #0c1416;
+    border-radius: 16px; overflow: hidden; margin: 12px 0;
+    border: 2px solid #d7e6e7; box-shadow: inset 0 0 24px rgba(0,0,0,.35);
+  }
+  video, canvas.overlay {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  }
+  .mirror { transform: scaleX(-1); }
+  .status {
+    padding: 11px 14px; border-radius: 12px; background: #f0f6f6;
+    border-left: 4px solid var(--primary);
+    font-size: 13.5px; font-weight: 500; margin: 10px 0;
+  }
+  .bar-bg { height: 13px; background: #dfebeb; border-radius: 999px; overflow: hidden; position: relative; margin: 6px 0 8px; }
+  .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #14969d, #0b6b70); transition: width .06s linear; border-radius: 999px; }
+  .bar-marker { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--amber); }
+  .board {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px;
+    background: var(--board); padding: 12px; border-radius: 16px; margin: 12px 0;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,.15);
+  }
+  .tile {
+    height: 78px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
+    font-size: 27px; font-weight: 800; color: #776e65; background: #cdc1b4;
+    transition: transform .08s ease;
+  }
+  .t2 { background: #eee4da; } .t4 { background: #ede0c8; }
+  .t8 { background: #f2b179; color: #fff; } .t16 { background: #f59563; color: #fff; }
+  .t32 { background: #f67c5f; color: #fff; } .t64 { background: #f65e3b; color: #fff; }
+  .t128, .t256, .t512, .t1024, .t2048 { background: linear-gradient(135deg, #f3d774, #e5b82e); color: #fff; font-size: 22px; }
+  .dir-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+  .dir-grid button { font-size: 15px; min-height: 54px; font-weight: 700; }
+  .pending-box {
+    background: var(--primary-soft); border: 2px solid var(--primary);
+    border-radius: 14px; padding: 12px; text-align: center; margin: 10px 0;
+  }
+  .pending-box .big { font-size: 24px; font-weight: 800; color: #003538; }
+  .cue-banner {
+    border: 2px solid var(--amber); border-radius: 14px; padding: 10px 14px;
+    display: flex; align-items: center; gap: 12px; margin: 8px 0; background: #fff7ec;
+  }
+  .cue-banner.right { justify-content: flex-end; }
+  .cue-dot { width: 32px; height: 32px; border-radius: 50%; background: var(--amber); flex-shrink: 0; box-shadow: 0 0 0 5px rgba(194,97,0,.18); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+  .stat { background: #f2f7f7; border: 1px solid #dfebeb; border-radius: 12px; padding: 10px; text-align: center; font-size: 12px; color: var(--muted); }
+  .stat b { display: block; font-size: 18px; color: var(--text); margin-bottom: 2px; }
+  select {
+    padding: 6px 10px; border-radius: 9px; border: 1px solid var(--border);
+    background: #fff; font-weight: 600; color: var(--text);
+  }
+  .small { font-size: 12px; color: var(--muted); }
+  a.dash { color: var(--primary); font-weight: 700; text-decoration: none; font-size: 13px; }
+  a.dash:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>SwarPlay — Live Playable Demo (Modules 1 &amp; 2)</h1>
+    <div class="sub">The player picks the move. Real on-device MediaPipe confirms only. When practice ends, Free Play continues.</div>
+  </div>
+  <div class="row">
+    <span class="pill" id="modeBadge">HAND MOVEMENT</span>
+    <span class="pill amber" id="promptBadge">Prompts: 0 / 2</span>
+    <a class="dash" href="http://127.0.0.1:8787/" target="_blank">Open Backend Dashboard ↗</a>
+  </div>
+</header>
+
+<main>
+  <!-- LEFT: Camera + MediaPipe Calibration & Controls -->
+  <section class="card">
+    <div class="tabs">
+      <button id="tabHand" class="active grow">1 · Hand Movement</button>
+      <button id="tabHead" class="grow">2 · Head Movement</button>
+    </div>
+
+    <div class="row">
+      <button id="btnStartCam" class="primary grow">Start Webcam + MediaPipe</button>
+      <button id="btnStop" class="danger">STOP</button>
+    </div>
+
+    <div class="cam-wrap">
+      <video id="video" autoplay playsinline muted class="mirror"></video>
+      <canvas id="overlay" class="overlay mirror"></canvas>
+      <div id="cvHud" style="position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;">
+        <span id="cvStatePill" style="background:rgba(0,0,0,.72);color:#fff;padding:5px 10px;border-radius:8px;font-size:13px;font-weight:700;">CAMERA OFF</span>
+        <span id="cvFpsPill" style="background:rgba(0,0,0,.72);color:#4fb6bb;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:600;">0 FPS</span>
+      </div>
+    </div>
+
+    <div id="statusBox" class="status">Click "Start Webcam + MediaPipe" to enable real on-device hand/face tracking, or play directly with Manual Fallback.</div>
+
+    <!-- Signal Meter -->
+    <div>
+      <div class="row" style="justify-content:space-between;font-size:13px;">
+        <span id="signalLabel">Live hand-openness signal</span>
+        <b id="signalVal">0.00</b>
+      </div>
+      <div class="bar-bg">
+        <div id="signalFill" class="bar-fill"></div>
+        <div id="triggerMark" class="bar-marker" style="left:60%;display:none;" title="Personal trigger threshold"></div>
+      </div>
+    </div>
+
+    <!-- HAND CALIBRATION -->
+    <div id="handCalPanel">
+      <div class="row" style="justify-content:space-between;margin:6px 0;">
+        <label class="small" style="font-weight:600;color:var(--primary);">
+          <input type="checkbox" id="directHandPlay" checked />
+          Direct Hand Swipe plays 2048 (move hand Left / Right / Up / Down!)
+        </label>
+      </div>
+      <div class="small" style="margin:6px 0;">For Practice (Confirm Move) mode: capture resting hand (2–3 samples), then comfortable opening (2–3 samples).</div>
+      <div class="row">
+        <button id="btnHandRest" class="grow">Capture Rest (<span id="handRestCount">0</span>)</button>
+        <button id="btnHandOpen" class="grow">Capture Open (<span id="handOpenCount">0</span>)</button>
+        <button id="btnHandSave" class="primary">Save Threshold</button>
+      </div>
+      <div id="handCalInfo" class="small" style="margin-top:6px;">Direct Hand Swipe is ON — click Start Webcam + MediaPipe and swipe your hand in the air!</div>
+    </div>
+
+    <!-- HEAD CALIBRATION -->
+    <div id="headCalPanel" style="display:none;">
+      <div class="row" style="justify-content:space-between;margin:6px 0;">
+        <label class="small" style="font-weight:600;color:var(--primary);"><input type="checkbox" id="directHeadPlay" checked /> Direct Head Turn plays 2048 (Left / Right / Up / Down!)</label>
+      </div>
+      <div class="row" style="justify-content:space-between;margin:6px 0;">
+        <span class="small">Practice cue side:</span>
+        <select id="headCueSelect">
+          <option value="RIGHT" selected>Right-side cue</option>
+          <option value="LEFT">Left-side cue</option>
+        </select>
+        <label class="small"><input type="checkbox" id="mirrorToggle" checked /> Mirror preview</label>
+      </div>
+      <div class="row">
+        <button id="btnHeadNeutral" class="grow">Neutral (<span id="headNeutralCount">0</span>)</button>
+        <button id="btnHeadLeft" class="grow">Left (<span id="headLeftCount">0</span>)</button>
+        <button id="btnHeadRight" class="grow">Right (<span id="headRightCount">0</span>)</button>
+        <button id="btnHeadSave" class="primary">Save</button>
+      </div>
+      <div id="headCalInfo" class="small" style="margin-top:6px;">Direct 4-way Head Control is ON (default ±12° Left/Right, ±10° Up/Down). Return to center between moves.</div>
+    </div>
+
+    <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+    <div class="row" style="justify-content:space-between;">
+      <label class="small">Sample prompt limit:
+        <select id="promptLimitSel">
+          <option value="1">1</option>
+          <option value="2" selected>2</option>
+          <option value="3">3</option>
+          <option value="5">5</option>
+        </select>
+      </label>
+      <label class="small">Rest after prompts:
+        <select id="restSecSel">
+          <option value="0" selected>Off</option>
+          <option value="3">3s</option>
+          <option value="5">5s</option>
+        </select>
+      </label>
+      <button id="btnNewSession">New Practice Session</button>
+    </div>
+    <p class="small" style="margin-top:8px;">Privacy: 100% browser on-device inference. No video or images leave your computer. Detects observable movement events only (not strength, attention, or medical diagnosis).</p>
+  </section>
+
+  <!-- RIGHT: Playable 2048 + Pending Move + Fallback + Summary -->
+  <section class="card">
+    <div class="row" style="justify-content:space-between;">
+      <h2 style="margin:0;font-size:18px;">Live 2048 Game</h2>
+      <div style="font-weight:700;">Score: <span id="scoreVal">0</span> · Moves: <span id="movesVal">0</span></div>
+    </div>
+
+    <div class="row" style="justify-content:space-between;margin-top:8px;">
+      <div class="row" style="gap:6px;">
+        <button id="btnModeFree" class="active" style="min-height:38px;padding:6px 10px;font-size:13px;">Free Play (Instant)</button>
+        <button id="btnModePractice" style="min-height:38px;padding:6px 10px;font-size:13px;">Practice (Confirm Move)</button>
+      </div>
+      <span class="small">Swipe board, click arrows, or use Arrow/WASD keys</span>
+    </div>
+
+    <div id="board" class="board" style="touch-action:none;user-select:none;cursor:grab;"></div>
+
+    <div id="cueBanner" class="cue-banner right" style="display:none;">
+      <b id="cueText">TURN RIGHT (orientation cue)</b>
+      <div class="cue-dot"></div>
+    </div>
+
+    <div id="pendingBox" class="pending-box" style="display:none;">
+      <div class="small">Your chosen pending move (camera cannot change this)</div>
+      <div class="big" id="pendingDirText">LEFT</div>
+      <div id="pendingHint" class="small">Open your hand comfortably to confirm LEFT.</div>
+    </div>
+
+    <div class="small" id="dirPrompt">Step 1 — Choose your intended game direction (or use arrow keys):</div>
+    <div class="dir-grid">
+      <button data-dir="LEFT">← LEFT</button>
+      <button data-dir="UP">↑ UP</button>
+      <button data-dir="RIGHT">→ RIGHT</button>
+      <button data-dir="DOWN">↓ DOWN</button>
+    </div>
+
+    <div class="row">
+      <button id="btnFallback" class="amber grow" disabled>Play this move (Manual Fallback)</button>
+      <button id="btnPause" disabled>Pause / Cancel</button>
+      <button id="btnResetBoard">Reset 2048</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b id="statRecognised">0</b>Recognised</div>
+      <div class="stat"><b id="statFallback">0</b>Manual Fallback</div>
+      <div class="stat"><b id="statState">READY</b>Session State</div>
+    </div>
+
+    <div class="row" style="margin-top:12px;">
+      <button id="btnSendBackend" class="grow">Save Summary to Local Backend (8787)</button>
+    </div>
+    <div id="backendMsg" class="small" style="margin-top:6px;"></div>
+  </section>
+</main>
+
+<script>
+// Lazy-load MediaPipe ONLY when Start Webcam is clicked so the 2048 game ALWAYS works
+// even offline or if a CDN / embedded browser blocks external scripts.
+let FilesetResolver = null, HandLandmarker = null, FaceLandmarker = null;
+
+// --- State ---
+const session = {
+  module: "HAND", // "HAND" | "HEAD"
+  phase: "FREE_PLAY", // FREE_PLAY (instant!) | READY | AWAITING_CUE | RESTING | STOPPED
+  promptLimit: 2,
+  promptsUsed: 0,
+  restSeconds: 0,
+  pendingDir: null,
+  confirmedCues: 0,
+  skippedCues: 0,
+  uncertainCues: 0,
+  approvedMoves: 0,
+  completedMoves: 0,
+  cancelledMoves: 0,
+  startedAt: Date.now()
+};
+
+let board = [2,2,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0];
+let score = 0, moves = 0;
+
+// Camera + MediaPipe
+let stream = null, rafId = null, running = false;
+let handLandmarker = null, faceLandmarker = null;
+let lastVideoTime = -1;
+let lastMpTimestamp = 0;
+let fpsFrames = 0, fpsWindowStart = performance.now();
+let smoothVal = null, smoothYaw = null, smoothPitch = null;
+let neutralPitchDeg = 0, livePitch = 0;
+let directHeadPhase = "NEUTRAL"; // NEUTRAL | DWELLING | WAIT_RETURN
+let directHeadCandidate = null; // LEFT | RIGHT | UP | DOWN
+let directHeadDwellStart = 0;
+// Direct hand-swipe velocity tracker (wrist/palm center history)
+let handTrail = []; // [{x, y, t}]
+let lastHandSwipeMs = 0;
+const HAND_SWIPE_COOLDOWN_MS = 500;
+const HAND_SWIPE_DIST = 0.095; // responsive to gentle, comfortable swipes
+const HAND_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[17,18],[18,19],[19,20],[0,17]
+];
+
+// Calibration (same R + 0.60*(A-R) / R + 0.25*(A-R) math as Android)
+const handCal = { rest: [], open: [], trigger: null, release: null, auto: false };
+const headCal = { neutral: [], left: [], right: [], neutralYaw: 0, lt: null, lr: null, rt: null, rr: null, leftAuto: false, rightAuto: false };
+let liveSignal = 0, liveYaw = 0, handVisible = false, faceVisible = false;
+let detectorPhase = "READY"; // READY | DWELLING | WAITING_FOR_RETURN
+let dwellStart = 0;
+const DWELL_MS = 150;
+
+// DOM refs
+const $ = id => document.getElementById(id);
+const video = $("video"), overlay = $("overlay"), ctx = overlay.getContext("2d");
+
+function setStatus(msg) { $("statusBox").textContent = msg; }
+
+function computeThresholds(restSamples, intentSamples, minSep) {
+  if (restSamples.length < 2 || intentSamples.length < 1) return { auto: false, msg: "Need ≥2 rest and ≥1 movement samples." };
+  const rMean = restSamples.reduce((a,b)=>a+b,0)/restSamples.length;
+  const iMean = intentSamples.reduce((a,b)=>a+b,0)/intentSamples.length;
+  const inc = iMean >= rMean;
+  const std = Math.sqrt(restSamples.reduce((s,v)=>s+(v-rMean)**2,0)/restSamples.length);
+  const noise = Math.max(std * 1.5, minSep * 0.2);
+  let rEdge, aEdge, sep, trigger, release;
+  if (inc) {
+    rEdge = Math.max(Math.max(...restSamples), rMean + noise);
+    aEdge = Math.min(...intentSamples);
+    sep = aEdge - rEdge;
+    trigger = rEdge + 0.60 * Math.max(sep, 0);
+    release = rEdge + 0.25 * Math.max(sep, 0);
+  } else {
+    rEdge = Math.min(Math.min(...restSamples), rMean - noise);
+    aEdge = Math.max(...intentSamples);
+    sep = rEdge - aEdge;
+    trigger = rEdge - 0.60 * Math.max(sep, 0);
+    release = rEdge - 0.25 * Math.max(sep, 0);
+  }
+  if (sep < minSep) return { auto: false, trigger, release, inc, msg: "Signals overlap — automatic confirmation disabled (use Manual Fallback)." };
+  return { auto: true, trigger, release, inc, msg: `Calibrated! Trigger=${trigger.toFixed(2)}, Release=${release.toFixed(2)}` };
+}
+
+// --- 2048 Logic ---
+function renderBoard() {
+  const el = $("board");
+  el.innerHTML = "";
+  for (const v of board) {
+    const d = document.createElement("div");
+    d.className = "tile" + (v ? " t" + Math.min(v, 2048) : "");
+    d.textContent = v || "";
+    el.appendChild(d);
+  }
+  $("scoreVal").textContent = score;
+  $("movesVal").textContent = moves;
+}
+
+function slideBoard(dir) {
+  const next = [...board];
+  let gained = 0;
+  const getLine = i => {
+    if (dir === "LEFT") return [next[i*4], next[i*4+1], next[i*4+2], next[i*4+3]];
+    if (dir === "RIGHT") return [next[i*4+3], next[i*4+2], next[i*4+1], next[i*4]];
+    if (dir === "UP") return [next[i], next[i+4], next[i+8], next[i+12]];
+    return [next[i+12], next[i+8], next[i+4], next[i]];
+  };
+  const setLine = (i, line) => {
+    for (let k=0;k<4;k++) {
+      if (dir === "LEFT") next[i*4+k] = line[k];
+      else if (dir === "RIGHT") next[i*4+3-k] = line[k];
+      else if (dir === "UP") next[i+k*4] = line[k];
+      else next[i+(3-k)*4] = line[k];
+    }
+  };
+  for (let i=0;i<4;i++) {
+    const nz = getLine(i).filter(Boolean), out = [];
+    for (let j=0;j<nz.length;j++) {
+      if (j+1<nz.length && nz[j]===nz[j+1]) { out.push(nz[j]*2); gained += nz[j]*2; j++; }
+      else out.push(nz[j]);
+    }
+    while (out.length < 4) out.push(0);
+    setLine(i, out);
+  }
+  if (next.every((v, idx) => v === board[idx])) return false;
+  const empties = next.map((v,i)=>v===0?i:-1).filter(i=>i>=0);
+  if (empties.length) {
+    const pick = empties[Math.floor(Math.random()*empties.length)];
+    next[pick] = Math.random() < 0.9 ? 2 : 4;
+  }
+  board = next; score += gained; moves++;
+  renderBoard();
+  return true;
+}
+
+function updateUI() {
+  $("modeBadge").textContent = session.module === "HAND" ? "HAND MOVEMENT" : "HEAD MOVEMENT";
+  $("promptBadge").textContent = session.phase === "FREE_PLAY" ? "FREE PLAY (INSTANT)" : `Prompts: ${session.promptsUsed} / ${session.promptLimit}`;
+  $("statRecognised").textContent = session.confirmedCues;
+  $("statFallback").textContent = session.skippedCues;
+  $("statState").textContent = session.phase;
+  const isFree = session.phase === "FREE_PLAY";
+  if ($("btnModeFree")) $("btnModeFree").classList.toggle("active", isFree);
+  if ($("btnModePractice")) $("btnModePractice").classList.toggle("active", !isFree);
+  const awaiting = session.phase === "AWAITING_CUE" && session.pendingDir;
+  $("pendingBox").style.display = awaiting ? "block" : "none";
+  $("btnFallback").disabled = !awaiting;
+  $("btnPause").disabled = !awaiting;
+  const showCue = awaiting && session.module === "HEAD";
+  $("cueBanner").style.display = showCue ? "flex" : "none";
+  if (showCue) {
+    const side = $("headCueSelect").value;
+    $("cueBanner").className = "cue-banner " + (side === "RIGHT" ? "right" : "");
+    $("cueText").textContent = `TURN ${side} (orientation cue)`;
+  }
+  if (awaiting) {
+    $("pendingDirText").textContent = session.pendingDir;
+    $("pendingHint").textContent = session.module === "HAND"
+      ? `Open your hand comfortably to confirm ${session.pendingDir}.`
+      : `Turn comfortably toward the ${$("headCueSelect").value} cue to confirm ${session.pendingDir}.`;
+  }
+  $("dirPrompt").textContent = session.phase === "FREE_PLAY"
+    ? "Free Play active — click a button, swipe the board, or press Arrow / WASD keys to move immediately:"
+    : session.phase === "STOPPED"
+    ? "Session stopped — click Free Play (Instant) or New Practice Session to play again."
+    : "Step 1 — Choose your intended game direction (then confirm with Hand/Head or Play this move):";
+}
+
+function chooseDirection(dir) {
+  if (session.phase === "RESTING") return;
+  if (session.phase === "STOPPED") {
+    setStatus("Session is STOPPED. Click \"Free Play (Instant)\" or \"New Practice Session\" to play again.");
+    updateUI();
+    return;
+  }
+  if (session.phase === "FREE_PLAY") {
+    const ok = slideBoard(dir);
+    session.approvedMoves++;
+    if (ok) { session.completedMoves++; setStatus(`Moved ${dir}!`); }
+    else { session.cancelledMoves++; setStatus(`${dir} cannot move tiles here — try another direction.`); }
+    updateUI(); return;
+  }
+  if (session.phase === "AWAITING_CUE") {
+    // Allow player to change pending direction freely without locking them out.
+    session.pendingDir = dir;
+    setStatus(`Pending move changed to ${dir}. Perform your movement or click Play this move.`);
+    updateUI(); return;
+  }
+  if (session.phase !== "READY") return;
+  if (session.promptsUsed >= session.promptLimit) {
+    session.phase = "FREE_PLAY";
+    chooseDirection(dir);
+    return;
+  }
+  session.promptsUsed++;
+  session.pendingDir = dir;
+  session.phase = "AWAITING_CUE";
+  detectorPhase = "READY";
+  dwellStart = 0;
+  setStatus(`Move ${dir} locked in! Perform your ${session.module === "HAND" ? "hand opening" : "head turn"} or tap Play this move.`);
+  updateUI();
+}
+
+function confirmMove(kind) {
+  if (session.phase !== "AWAITING_CUE" || !session.pendingDir) return;
+  const dir = session.pendingDir;
+  session.pendingDir = null;
+  session.approvedMoves++;
+  if (kind === "DETECTED") session.confirmedCues++;
+  if (kind === "FALLBACK") session.skippedCues++;
+  const moved = slideBoard(dir);
+  if (moved) session.completedMoves++; else session.cancelledMoves++;
+  if (session.promptsUsed >= session.promptLimit) {
+    session.phase = "FREE_PLAY";
+    setStatus(`${kind === "DETECTED" ? "Movement recognised" : "Manual fallback"} — moved ${dir}! Practice complete; Free Play continues.`);
+  } else if (session.restSeconds > 0) {
+    session.phase = "RESTING";
+    setStatus(`Moved ${dir}! Resting for ${session.restSeconds}s...`);
+    setTimeout(() => {
+      if (session.phase === "RESTING") { session.phase = "READY"; setStatus("Rest complete. Pick your next direction."); updateUI(); }
+    }, session.restSeconds * 1000);
+  } else {
+    session.phase = "READY";
+    setStatus(`${kind === "DETECTED" ? "Movement recognised" : "Manual fallback"} — moved ${dir}! Pick your next direction.`);
+  }
+  updateUI();
+}
+
+// --- MediaPipe Setup & Loop ---
+function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y, (a.z||0)-(b.z||0)); }
+function handOpenness(pts) {
+  const palm = dist(pts[5], pts[17]);
+  if (palm < 0.025) return 0;
+  const wrist = pts[0];
+  const tips = [8,12,16,20].map(i => dist(pts[i], wrist)/palm).sort((a,b)=>a-b);
+  const med = (tips[1]+tips[2])/2;
+  return Math.max(0, Math.min(1.5, (med - 0.8) / 2.2));
+}
+function yawFromMatrix(m) {
+  return Math.atan2(m[8], m[10]) * 180 / Math.PI;
+}
+function pitchFromMatrix(m) {
+  const clamped = Math.max(-1, Math.min(1, -m[9]));
+  return Math.asin(clamped) * 180 / Math.PI;
+}
+
+function handleDetectorSignal(val, trigger, release, inc, active) {
+  if (!active || session.phase !== "AWAITING_CUE") return;
+  const now = performance.now();
+  const isTrig = inc ? val >= trigger : val <= trigger;
+  const isRel = inc ? val <= release : val >= release;
+  if (detectorPhase === "READY" && isTrig) {
+    detectorPhase = "DWELLING"; dwellStart = now;
+  } else if (detectorPhase === "DWELLING") {
+    if (!isTrig) { detectorPhase = "READY"; }
+    else if (now - dwellStart >= DWELL_MS) {
+      detectorPhase = "WAITING_FOR_RETURN";
+      confirmMove("DETECTED");
+    }
+  } else if (detectorPhase === "WAITING_FOR_RETURN" && isRel) {
+    detectorPhase = "READY";
+  }
+}
+
+async function startCamera() {
+  try {
+    setStatus("Loading MediaPipe models (first load takes a few seconds)...");
+    if (!FilesetResolver) {
+      const mp = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.20");
+      FilesetResolver = mp.FilesetResolver;
+      HandLandmarker = mp.HandLandmarker;
+      FaceLandmarker = mp.FaceLandmarker;
+    }
+    const vision = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.20/wasm"
+    );
+    if (!handLandmarker) {
+      handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+        },
+        runningMode: "VIDEO", numHands: 1
+      });
+    }
+    if (!faceLandmarker) {
+      faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+        },
+        runningMode: "VIDEO", numFaces: 1, outputFacialTransformationMatrixes: true
+      });
+    }
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480 } });
+    video.srcObject = stream;
+    await video.play();
+    overlay.width = video.videoWidth || 640;
+    overlay.height = video.videoHeight || 480;
+    running = true;
+    setStatus("Webcam active! Capture calibration samples, then pick a direction on 2048.");
+    loop();
+  } catch (e) {
+    setStatus("Camera/model unavailable (" + e.message + "). You can still play 2048 using Manual Fallback!");
+  }
+}
+
+function stopCamera() {
+  running = false;
+  if (rafId) cancelAnimationFrame(rafId);
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  ctx.clearRect(0,0,overlay.width,overlay.height);
+  setHud("CAMERA OFF", "#ffffff");
+  if ($("cvFpsPill")) $("cvFpsPill").textContent = "0 FPS";
+  directHeadPhase = "NEUTRAL";
+  smoothVal = null; smoothYaw = null;
+  session.phase = "STOPPED";
+  session.pendingDir = null;
+  setStatus("Stopped — camera released and pending move cleared.");
+  updateUI();
+}
+
+function setHud(label, color = "#ffffff") {
+  const pill = $("cvStatePill");
+  if (pill) { pill.textContent = label; pill.style.color = color; }
+}
+
+function handleDirectHandSwipe(pts, nowMs) {
+  if (!$("directHandPlay")?.checked) return;
+  if (session.phase === "STOPPED" || session.phase === "RESTING" || session.phase === "AWAITING_CUE") return;
+
+  // Palm center (average of wrist + MCPs for rock-steady tracking)
+  const cx = (pts[0].x + pts[5].x + pts[9].x + pts[13].x + pts[17].x) / 5;
+  const cy = (pts[0].y + pts[5].y + pts[9].y + pts[13].y + pts[17].y) / 5;
+
+  handTrail.push({ x: cx, y: cy, t: nowMs });
+  // Keep only last 320ms of motion (supports gentler, slower hand movements)
+  handTrail = handTrail.filter(p => nowMs - p.t <= 320);
+
+  // Draw glowing trail on overlay canvas
+  if (handTrail.length > 1) {
+    ctx.strokeStyle = "rgba(92, 225, 230, 0.85)";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(handTrail[0].x * overlay.width, handTrail[0].y * overlay.height);
+    for (let i = 1; i < handTrail.length; i++) {
+      ctx.lineTo(handTrail[i].x * overlay.width, handTrail[i].y * overlay.height);
+    }
+    ctx.stroke();
+  }
+
+  if (nowMs - lastHandSwipeMs < HAND_SWIPE_COOLDOWN_MS) return;
+  if (handTrail.length < 3) return;
+
+  const start = handTrail[0];
+  const end = handTrail[handTrail.length - 1];
+  const rawDx = end.x - start.x;
+  const dy = end.y - start.y;
+  // Flip X when preview is mirrored so moving YOUR hand right moves tiles RIGHT.
+  const dx = $("mirrorToggle")?.checked ? -rawDx : rawDx;
+
+  const distMoved = Math.hypot(dx, dy);
+  if (distMoved < HAND_SWIPE_DIST) return;
+
+  let dir;
+  if (Math.abs(dx) > Math.abs(dy)) dir = dx > 0 ? "RIGHT" : "LEFT";
+  else dir = dy > 0 ? "DOWN" : "UP";
+
+  lastHandSwipeMs = nowMs;
+  handTrail = [];
+  const ok = slideBoard(dir);
+  session.approvedMoves++;
+  if (ok) {
+    session.completedMoves++;
+    session.confirmedCues++;
+    setStatus(`Hand swipe ${dir} detected — moved ${dir}!`);
+  } else {
+    setStatus(`Hand swipe ${dir} detected — cannot slide ${dir} here.`);
+  }
+  setHud(`HAND SWIPE ${dir}!`, "#5ce1e6");
+  updateUI();
+}
+
+function handleDirectHeadTurn(relYaw, relPitch) {
+  if (!$("directHeadPlay")?.checked) return;
+  if (session.phase === "STOPPED" || session.phase === "RESTING") return;
+  // Use calibrated yaw thresholds when saved, else comfortable ±12° yaw & ±10° pitch.
+  const leftTrig = headCal.leftAuto ? Math.min(headCal.lt, -6) : -12;
+  const rightTrig = headCal.rightAuto ? Math.max(headCal.rt, 6) : 12;
+  const upTrig = 10;
+  const downTrig = -10;
+  const returnYaw = 5.5;
+  const returnPitch = 5.0;
+  const now = performance.now();
+
+  let detected = null;
+  if (Math.abs(relYaw) >= Math.abs(relPitch)) {
+    if (relYaw <= leftTrig) detected = "LEFT";
+    else if (relYaw >= rightTrig) detected = "RIGHT";
+  } else {
+    if (relPitch >= upTrig) detected = "UP";
+    else if (relPitch <= downTrig) detected = "DOWN";
+  }
+
+  if (directHeadPhase === "NEUTRAL") {
+    if (detected) {
+      directHeadCandidate = detected;
+      directHeadPhase = "DWELLING";
+      directHeadDwellStart = now;
+    }
+  } else if (directHeadPhase === "DWELLING") {
+    if (detected !== directHeadCandidate) {
+      directHeadPhase = "NEUTRAL";
+      directHeadCandidate = null;
+    } else if (now - directHeadDwellStart >= DWELL_MS) {
+      const dir = directHeadCandidate;
+      directHeadPhase = "WAIT_RETURN";
+      directHeadCandidate = null;
+      if (session.phase === "AWAITING_CUE") confirmMove("DETECTED");
+      else {
+        const ok = slideBoard(dir);
+        session.approvedMoves++;
+        if (ok) {
+          session.completedMoves++;
+          session.confirmedCues++;
+          setStatus(`Head moved ${dir} (yaw ${relYaw.toFixed(0)}°, pitch ${relPitch.toFixed(0)}°) — slid ${dir}!`);
+        } else {
+          setStatus(`Head moved ${dir} — cannot slide ${dir} here.`);
+        }
+        setHud(`HEAD ${dir}!`, "#5ce1e6");
+        updateUI();
+      }
+    }
+  } else if (directHeadPhase === "WAIT_RETURN") {
+    if (Math.abs(relYaw) <= returnYaw && Math.abs(relPitch) <= returnPitch) {
+      directHeadPhase = "NEUTRAL";
+      setStatus("Head returned to center — ready for next move.");
+    }
+  }
+}
+
+function loop() {
+  if (!running) return;
+  try {
+    if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+      lastVideoTime = video.currentTime;
+      const rawNow = performance.now();
+      // MediaPipe VIDEO mode requires strictly monotonically increasing integer ms timestamps.
+      const mpTs = Math.max(Math.round(rawNow), lastMpTimestamp + 1);
+      lastMpTimestamp = mpTs;
+
+      fpsFrames++;
+      if (rawNow - fpsWindowStart >= 1000) {
+        const fps = Math.round((fpsFrames * 1000) / (rawNow - fpsWindowStart));
+        const fp = $("cvFpsPill");
+        if (fp) fp.textContent = fps + " FPS";
+        fpsFrames = 0; fpsWindowStart = rawNow;
+      }
+
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+      if (session.module === "HAND" && handLandmarker) {
+        const res = handLandmarker.detectForVideo(video, mpTs);
+        if (res.landmarks?.length) {
+          handVisible = true;
+          const pts = res.landmarks[0];
+          // Draw hand skeleton connections
+          ctx.strokeStyle = "#0e6f74";
+          ctx.lineWidth = 2.5;
+          for (const [a, b] of HAND_CONNECTIONS) {
+            ctx.beginPath();
+            ctx.moveTo(pts[a].x * overlay.width, pts[a].y * overlay.height);
+            ctx.lineTo(pts[b].x * overlay.width, pts[b].y * overlay.height);
+            ctx.stroke();
+          }
+          ctx.fillStyle = "#4fb6bb";
+          for (const p of pts) {
+            ctx.beginPath(); ctx.arc(p.x * overlay.width, p.y * overlay.height, 4.5, 0, Math.PI * 2); ctx.fill();
+          }
+          const raw = handOpenness(pts);
+          smoothVal = smoothVal == null ? raw : smoothVal * 0.65 + raw * 0.35;
+          liveSignal = smoothVal;
+          $("signalLabel").textContent = "Live hand-openness signal";
+          $("signalVal").textContent = liveSignal.toFixed(2);
+          $("signalFill").style.width = Math.min(100, liveSignal * 100) + "%";
+          const isOpenNow = handCal.auto ? liveSignal >= handCal.trigger : liveSignal >= 0.48;
+          if (rawNow - lastHandSwipeMs >= 320) {
+            setHud(isOpenNow ? "HAND TRACKED · OPEN" : "HAND TRACKED · REST", isOpenNow ? "#5ce1e6" : "#ffffff");
+          }
+          // Direct Hand Swipe plays 2048 immediately in Free Play!
+          handleDirectHandSwipe(pts, rawNow);
+          if (handCal.auto) {
+            $("triggerMark").style.display = "block";
+            $("triggerMark").style.left = Math.min(100, handCal.trigger * 100) + "%";
+            handleDetectorSignal(liveSignal, handCal.trigger, handCal.release, true, true);
+          }
+        } else {
+          handVisible = false;
+          handTrail = [];
+          setHud("NO HAND DETECTED", "#ffb4ab");
+        }
+      } else if (session.module === "HEAD" && faceLandmarker) {
+        const res = faceLandmarker.detectForVideo(video, mpTs);
+        if (res.faceLandmarks?.length) {
+          faceVisible = true;
+          const pts = res.faceLandmarks[0];
+          ctx.fillStyle = "#ffba6b";
+          for (const i of [1, 33, 263, 234, 454, 10, 152]) {
+            const p = pts[i]; if (!p) continue;
+            ctx.beginPath(); ctx.arc(p.x * overlay.width, p.y * overlay.height, 5, 0, Math.PI * 2); ctx.fill();
+          }
+          let rawYaw = 0, rawPitch = 0;
+          if (res.facialTransformationMatrixes?.length) {
+            const mat = res.facialTransformationMatrixes[0].data;
+            rawYaw = yawFromMatrix(mat);
+            rawPitch = pitchFromMatrix(mat);
+          } else {
+            rawYaw = ((pts[1].x - (pts[234].x + pts[454].x) / 2) / Math.max(0.01, Math.hypot(pts[454].x - pts[234].x, pts[454].y - pts[234].y))) * 65;
+            const eyeMidY = (pts[33].y + pts[263].y) / 2;
+            const chinY = pts[152].y;
+            const faceH = Math.max(0.01, chinY - eyeMidY);
+            rawPitch = (0.38 - (pts[1].y - eyeMidY) / faceH) * 90;
+          }
+          // Align yaw sign with user perspective when preview is mirrored.
+          const signedYaw = $("mirrorToggle").checked ? -rawYaw : rawYaw;
+          smoothYaw = smoothYaw == null ? signedYaw : smoothYaw * 0.6 + signedYaw * 0.4;
+          smoothPitch = smoothPitch == null ? rawPitch : smoothPitch * 0.6 + rawPitch * 0.4;
+          liveYaw = smoothYaw;
+          livePitch = smoothPitch;
+          const rel = liveYaw - headCal.neutralYaw;
+          const relPitch = livePitch - neutralPitchDeg;
+
+          $("signalLabel").textContent = "Live relative head yaw / pitch";
+          $("signalVal").textContent = `${rel.toFixed(1)}° / ${relPitch.toFixed(1)}°`;
+          $("signalFill").style.width = Math.max(0, Math.min(100, 50 + rel * 2.0)) + "%";
+          $("triggerMark").style.display = "none";
+
+          if (directHeadPhase !== "WAIT_RETURN") {
+            if (Math.abs(rel) >= Math.abs(relPitch)) {
+              if (rel <= -10) setHud(`HEAD LEFT (${rel.toFixed(0)}°)`, "#ffba6b");
+              else if (rel >= 10) setHud(`HEAD RIGHT (+${rel.toFixed(0)}°)`, "#5ce1e6");
+              else setHud(`HEAD CENTER (${rel.toFixed(0)}° / ${relPitch.toFixed(0)}°)`, "#ffffff");
+            } else {
+              if (relPitch >= 9) setHud(`HEAD UP (+${relPitch.toFixed(0)}°)`, "#5ce1e6");
+              else if (relPitch <= -9) setHud(`HEAD DOWN (${relPitch.toFixed(0)}°)`, "#ffba6b");
+              else setHud(`HEAD CENTER (${rel.toFixed(0)}° / ${relPitch.toFixed(0)}°)`, "#ffffff");
+            }
+          }
+
+          // Practice mode (independent cue) vs Direct 4-way Head Play mode
+          if (session.phase === "AWAITING_CUE") {
+            const cue = $("headCueSelect").value;
+            if (cue === "RIGHT" && headCal.rightAuto) {
+              handleDetectorSignal(rel, headCal.rt, headCal.rr, headCal.rt >= headCal.rr, true);
+            } else if (cue === "LEFT" && headCal.leftAuto) {
+              handleDetectorSignal(rel, headCal.lt, headCal.lr, headCal.lt >= headCal.lr, true);
+            } else {
+              handleDirectHeadTurn(rel, relPitch);
+            }
+          } else {
+            handleDirectHeadTurn(rel, relPitch);
+          }
+        } else {
+          faceVisible = false;
+          setHud("NO FACE DETECTED", "#ffb4ab");
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("CV frame error (recovered):", err);
+  }
+  rafId = requestAnimationFrame(loop);
+}
+
+// --- Events ---
+$("tabHand").onclick = () => {
+  session.module = "HAND"; smoothVal = null;
+  $("tabHand").classList.add("active"); $("tabHead").classList.remove("active");
+  $("handCalPanel").style.display = "block"; $("headCalPanel").style.display = "none";
+  $("signalLabel").textContent = "Live hand-openness signal";
+  $("signalVal").textContent = "0.00";
+  updateUI();
+};
+$("tabHead").onclick = () => {
+  session.module = "HEAD"; smoothVal = null;
+  $("tabHead").classList.add("active"); $("tabHand").classList.remove("active");
+  $("headCalPanel").style.display = "block"; $("handCalPanel").style.display = "none";
+  $("signalLabel").textContent = "Live relative head yaw (deg)";
+  $("signalVal").textContent = "0.0°";
+  updateUI();
+};
+$("mirrorToggle").onchange = e => {
+  video.classList.toggle("mirror", e.target.checked);
+  overlay.classList.toggle("mirror", e.target.checked);
+};
+$("btnStartCam").onclick = startCamera;
+$("btnStop").onclick = stopCamera;
+$("btnHandRest").onclick = () => { if (!handVisible) return setStatus("Show your hand in frame first."); handCal.rest.push(liveSignal); $("handRestCount").textContent = handCal.rest.length; };
+$("btnHandOpen").onclick = () => { if (!handVisible) return setStatus("Show your hand in frame first."); handCal.open.push(liveSignal); $("handOpenCount").textContent = handCal.open.length; };
+$("btnHandSave").onclick = () => {
+  const c = computeThresholds(handCal.rest, handCal.open, 0.06);
+  handCal.auto = c.auto; handCal.trigger = c.trigger; handCal.release = c.release;
+  $("handCalInfo").textContent = c.msg; setStatus(c.msg);
+};
+$("btnHeadNeutral").onclick = () => { if (!faceVisible) return setStatus("Center your face in frame first."); headCal.neutral.push(liveYaw); headCal.neutralYaw = headCal.neutral.reduce((a,b)=>a+b,0)/headCal.neutral.length; neutralPitchDeg = livePitch; $("headNeutralCount").textContent = headCal.neutral.length; };
+$("btnHeadLeft").onclick = () => { if (!faceVisible) return setStatus("Face not detected."); headCal.left.push(liveYaw - headCal.neutralYaw); $("headLeftCount").textContent = headCal.left.length; };
+$("btnHeadRight").onclick = () => { if (!faceVisible) return setStatus("Face not detected."); headCal.right.push(liveYaw - headCal.neutralYaw); $("headRightCount").textContent = headCal.right.length; };
+$("btnHeadSave").onclick = () => {
+  if (headCal.neutral.length < 2 || (headCal.left.length < 1 && headCal.right.length < 1)) {
+    const msg = "Need ≥2 Neutral and ≥1 Left or Right sample before saving.";
+    $("headCalInfo").textContent = msg;
+    setStatus(msg);
+    return;
+  }
+  const nRel = headCal.neutral.map(v => v - headCal.neutralYaw);
+  const cl = computeThresholds(nRel, headCal.left, 4.0);
+  const cr = computeThresholds(nRel, headCal.right, 4.0);
+  headCal.leftAuto = cl.auto; headCal.lt = cl.trigger; headCal.lr = cl.release;
+  headCal.rightAuto = cr.auto; headCal.rt = cr.trigger; headCal.rr = cr.release;
+  $("headCalInfo").textContent = `Left: ${cl.auto ? "Ready" : "Manual"} · Right: ${cr.auto ? "Ready" : "Manual"}`;
+  setStatus($("headCalInfo").textContent);
+};
+$("btnNewSession").onclick = () => {
+  session.phase = "READY";
+  session.promptLimit = parseInt($("promptLimitSel").value, 10);
+  session.restSeconds = parseInt($("restSecSel").value, 10);
+  session.promptsUsed = 0; session.pendingDir = null;
+  session.confirmedCues = 0; session.skippedCues = 0; session.uncertainCues = 0;
+  session.approvedMoves = 0; session.completedMoves = 0; session.cancelledMoves = 0;
+  session.startedAt = Date.now();
+  setStatus("New practice session started! Pick a direction on 2048.");
+  updateUI();
+};
+$("btnFallback").onclick = () => confirmMove("FALLBACK");
+$("btnPause").onclick = () => { session.pendingDir = null; session.phase = "READY"; setStatus("Pending move cancelled (prompt allowance spent per SwarPlay rule)."); updateUI(); };
+$("btnResetBoard").onclick = () => { board = [2,2,0,0, 4,0,0,0, 0,0,0,0, 0,0,0,0]; score = 0; moves = 0; renderBoard(); };
+$("btnModeFree").onclick = () => {
+  session.phase = "FREE_PLAY";
+  session.pendingDir = null;
+  setStatus("Free Play active — arrows, WASD, and board swipes move tiles immediately.");
+  updateUI();
+};
+$("btnModePractice").onclick = () => {
+  session.phase = "READY";
+  session.pendingDir = null;
+  setStatus("Practice Mode active — pick a direction, then confirm with Hand/Head or Play this move.");
+  updateUI();
+};
+document.querySelectorAll("[data-dir]").forEach(btn => btn.onclick = () => chooseDirection(btn.dataset.dir));
+window.addEventListener("keydown", e => {
+  const map = {
+    ArrowLeft: "LEFT", a: "LEFT", A: "LEFT",
+    ArrowRight: "RIGHT", d: "RIGHT", D: "RIGHT",
+    ArrowUp: "UP", w: "UP", W: "UP",
+    ArrowDown: "DOWN", s: "DOWN", S: "DOWN"
+  };
+  if (map[e.key]) { e.preventDefault(); chooseDirection(map[e.key]); }
+});
+// Direct mouse/touch swipe on the 2048 board
+let dragStart = null;
+$("board").addEventListener("pointerdown", e => { dragStart = { x: e.clientX, y: e.clientY }; });
+$("board").addEventListener("pointerup", e => {
+  if (!dragStart) return;
+  const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
+  dragStart = null;
+  if (Math.hypot(dx, dy) < 28) return;
+  if (Math.abs(dx) > Math.abs(dy)) chooseDirection(dx > 0 ? "RIGHT" : "LEFT");
+  else chooseDirection(dy > 0 ? "DOWN" : "UP");
+});
+$("btnSendBackend").onclick = async () => {
+  const payload = {
+    schema: "swarplay.session-history",
+    version: 1,
+    sessions: [{
+      id: "web-" + Date.now(),
+      mode: "REHABILITATION",
+      startedAtMillis: session.startedAt,
+      endedAtMillis: Date.now(),
+      promptsUsed: session.promptsUsed,
+      confirmedPracticeCues: session.confirmedCues,
+      skippedPracticeCues: session.skippedCues,
+      uncertainPracticeCues: session.uncertainCues,
+      approvedMoves: session.approvedMoves,
+      completedMoves: session.completedMoves,
+      cancelledMoves: session.cancelledMoves
+    }]
+  };
+  try {
+    const r = await fetch("http://127.0.0.1:8787/api/v1/sessions", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+    });
+    $("backendMsg").textContent = r.ok ? "Saved! Refresh the Backend Dashboard on port 8787." : `Backend returned ${r.status}.`;
+  } catch (err) {
+    $("backendMsg").textContent = "Could not reach backend on 127.0.0.1:8787 — " + err.message;
+  }
+};
+
+renderBoard();
+updateUI();
+</script>
+</body>
+</html>

@@ -215,6 +215,16 @@ function methodNotAllowed(req, pathname) {
   return error;
 }
 
+function applyLocalCors(req, res) {
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
+}
+
 function createServer({
   store,
   token = null,
@@ -232,6 +242,12 @@ function createServer({
         const elapsedMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
         logger(`${req.method} ${req.url} ${res.statusCode} ${elapsedMs.toFixed(1)}ms`);
       });
+    }
+    applyLocalCors(req, res);
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
     }
     route(req, res, store, options).catch((error) => {
       const status = Number.isInteger(error.status) ? error.status : 500;

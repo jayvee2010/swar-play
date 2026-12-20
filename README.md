@@ -39,9 +39,9 @@ The scanner supports directional selection with one repeating input, options, Pa
 
 ## Branches and pull requests
 
-- **`main`** contains only the repository initialization; it is **not** the app source.
-- [PR #1 — Android foundation](https://github.com/jayvee2010/swar-play/pull/1): `feat/android-accessibility-foundation` → `main` (**draft**, unmerged).
-- [PR #2 — History, API and saved plans](https://github.com/jayvee2010/swar-play/pull/2): `ganesh-works` → `feat/android-accessibility-foundation` (**open**, unmerged).
+- **`main`** contains the merged Android foundation (**PR #1 — merged**) and session history / backend / dashboard work (**PR #2 — merged**).
+- **`ganesh-works`** is fast-forwarded to `main` and adds the on-device **MediaPipe Hand Landmarker** and **Face Landmarker** modules (`com.swarplay.mediapipe`, `MediaPipeLabActivity`), bundled `.task` models, unit tests, and CI trigger updates. See [docs/HAND_MOVEMENT.md](docs/HAND_MOVEMENT.md) and [docs/HEAD_MOVEMENT.md](docs/HEAD_MOVEMENT.md).
+- Open draft PRs #3 (`feat/universal-single-switch-free-play`) and #4 (`feat/accessible-head-switch-calibration`) remain separate and unmodified.
 
 To inspect the **latest combined source**, check out `ganesh-works`:
 

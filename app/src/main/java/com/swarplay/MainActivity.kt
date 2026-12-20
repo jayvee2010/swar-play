@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(activeSwitchSettings) {
             switchSettingsStore.save(activeSwitchSettings)
         }
+        var swipeSpanFraction by remember { mutableFloatStateOf(0.44f) }
+        var swipeDurationMs by remember { mutableFloatStateOf(180f) }
 
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -186,8 +188,72 @@ class MainActivity : ComponentActivity() {
                     message = "Test board launched. Use overlay arrows then Move/confirm."
                 }
             }) { Text("PLAY BUILT-IN TEST GAME") }
+            Button(
+                onClick = {
+                    startActivity(
+                        com.swarplay.mediapipe.SwarPlayPracticeActivity.createIntent(
+                            this@MainActivity,
+                            com.swarplay.mediapipe.SwarPlayPracticeActivity.MODULE_HAND
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Play 2048 · Hand Movement (MediaPipe)") }
+            Button(
+                onClick = {
+                    startActivity(
+                        com.swarplay.mediapipe.SwarPlayPracticeActivity.createIntent(
+                            this@MainActivity,
+                            com.swarplay.mediapipe.SwarPlayPracticeActivity.MODULE_HEAD
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Play 2048 · Head Movement (MediaPipe)") }
             HorizontalDivider()
-            Text("4 · External game (experimental)", style = MaterialTheme.typography.titleMedium)
+            Text("4 · External game (multi-game adapter)", style = MaterialTheme.typography.titleMedium)
+            Text("Pick a tested preset or enter any swipe-based Android game package ID.")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = {
+                        val p = com.swarplay.game.ExternalGameRegistry.game2048OpenFun
+                        packageName = p.packageName
+                        swipeSpanFraction = p.swipeSpanFraction
+                        swipeDurationMs = p.swipeDurationMs.toFloat()
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("2048") }
+                OutlinedButton(
+                    onClick = {
+                        val p = com.swarplay.game.ExternalGameRegistry.candyCrushSaga
+                        packageName = p.packageName
+                        swipeSpanFraction = p.swipeSpanFraction
+                        swipeDurationMs = p.swipeDurationMs.toFloat()
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Candy") }
+                OutlinedButton(
+                    onClick = {
+                        val p = com.swarplay.game.ExternalGameRegistry.subwaySurfers
+                        packageName = p.packageName
+                        swipeSpanFraction = p.swipeSpanFraction
+                        swipeDurationMs = p.swipeDurationMs.toFloat()
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Subway") }
+                OutlinedButton(
+                    onClick = {
+                        val p = com.swarplay.game.ExternalGameRegistry.bowling3d
+                        packageName = p.packageName
+                        swipeSpanFraction = p.swipeSpanFraction
+                        swipeDurationMs = p.swipeDurationMs.toFloat()
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Bowling") }
+            }
+            Text("Swipe length: ${(swipeSpanFraction * 100).toInt()}% · Duration: ${swipeDurationMs.toInt()} ms")
+            Slider(value = swipeSpanFraction, onValueChange = { swipeSpanFraction = it }, valueRange = 0.12f..0.78f)
+            Slider(value = swipeDurationMs, onValueChange = { swipeDurationMs = it }, valueRange = 60f..500f)
             OutlinedTextField(
                 value = packageName, onValueChange = { packageName = it.trim() },
                 label = { Text("Installed game's exact package ID") },
@@ -240,17 +306,21 @@ class MainActivity : ComponentActivity() {
                     mode == PlayMode.REHABILITATION && (rest == null || rest !in RehabPlanJson.REST_SECONDS_RANGE) ->
                         "Choose rest between 0 and 600 seconds."
                     else -> {
-                        val profile = GameProfile(packageName, "Selected game")
+                        val baseProfile = com.swarplay.game.ExternalGameRegistry.presets
+                            .firstOrNull { it.packageName == packageName }
+                            ?: com.swarplay.game.ExternalGameRegistry.custom(packageName, "Selected game")
+                        val extProfile = baseProfile.copy(
+                            swipeSpanFraction = swipeSpanFraction.coerceIn(0.10f, 0.80f),
+                            swipeDurationMs = swipeDurationMs.toLong().coerceIn(50L, 800L)
+                        )
                         val plan = if (mode == PlayMode.REHABILITATION) {
                             RehabPlan(practiceExercise, limit!!, cadence!!, rest!!).also {
                                 RehabPlanStore(this@MainActivity).save(it)
                             }
                         } else null
-                        service.begin(profile, mode, plan,
-                            useSingleSwitch, chosenSource, scanInterval.toLong(), scanConfirmation,
-                            activeSwitchSettings.directionOrder())
+                        service.beginExternalGame(extProfile, mode, plan, activeSwitchSettings)
                         startActivity(launch)
-                        "Session started. Use the floating control panel in the game."
+                        "Session started for ${extProfile.title}. Use the floating control panel in the game."
                     }
                 }
             }) { Text("Launch game with SwarPlay") }
