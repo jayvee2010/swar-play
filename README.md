@@ -1,5 +1,11 @@
 # SwarPlay — One engine. Two purposes.
 
+**[Download the Android test APK](https://media.githubusercontent.com/media/jayvee2010/swar-play/arjit/apk/SwarPlay-debug.apk)** · [View file on GitHub](apk/SwarPlay-debug.apk)
+
+This debug build uses Android source commit `54c7dce`. Physical device testing is pending. The five activities use local controls. Online clues require a configured build and server. The optional [Cloudflare deployment](cloudflare/README.md) and [Node service](clue-service/README.md) are alternatives. Keep provider credentials on the server.
+
+APK SHA-256 · `21874e810a12f67d18bc702129cfe31a3070327bfeeaf785bcea2e25aeba764a`
+
 **Find my control** · [Adaptive access and five-category integration](docs/ADAPTIVE_ACCESS.md) covers local calibration, manual approval, model limits and how to add verified inputs.
 
 **Speech and recall branch** · See [Words and picture recall](docs/WORDS_AND_RECALL.md) for the new sample activities, test procedure and integration boundaries. The original feature table and build audit below describe the earlier baseline.

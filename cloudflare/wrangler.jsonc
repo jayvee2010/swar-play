@@ -1,0 +1,10 @@
+{
+  "name": "swarplay-clues",
+  "main": "worker.js",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "swarplay-clues", "database_id": "REPLACE_WITH_YOUR_DATABASE_ID" }
+  ]
+}

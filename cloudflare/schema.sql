@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS quota (
+  id INTEGER PRIMARY KEY CHECK(id=1),
+  last_attempt INTEGER,
+  reserved_cents INTEGER NOT NULL DEFAULT 0,
+  pack TEXT
+);
+INSERT OR IGNORE INTO quota(id) VALUES (1);
