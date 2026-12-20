@@ -16,9 +16,9 @@ class HandLandmarkerEngine(
     private var landmarker: HandLandmarker? = null
     private var lastTs = 0L
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
-    private var generation = 0L
+    @Volatile private var generation = 0L
 
-    fun initialize(): Boolean {
+    @Synchronized fun initialize(): Boolean {
         if (landmarker != null) return true
         val token = ++generation
         return try {
@@ -56,23 +56,24 @@ class HandLandmarkerEngine(
         } catch (t: Throwable) {
             val msg = "Hand model init failed: ${t.javaClass.simpleName}: ${t.message}"
             android.util.Log.e("SwarDiag", msg, t)
-            ui.post { onError(msg) }
+            ui.post { if (token == generation) onError(msg) }
             false
         }
     }
 
-    fun detectAsync(bitmap: Bitmap, timestampMs: Long) {
+    @Synchronized fun detectAsync(bitmap: Bitmap, timestampMs: Long) {
         val inst = landmarker ?: return
+        val token = generation
         val ts = if (timestampMs <= lastTs) lastTs + 1L else timestampMs
         lastTs = ts
         try {
             inst.detectAsync(BitmapImageBuilder(bitmap).build(), ts)
         } catch (t: Throwable) {
-            onError("Hand inference error: ${t.message}")
+            ui.post { if (token == generation) onError("Hand inference error: ${t.message}") }
         }
     }
 
-    fun close() {
+    @Synchronized fun close() {
         generation++
         runCatching { landmarker?.close() }
         landmarker = null
@@ -87,9 +88,9 @@ class FaceLandmarkerEngine(
     private var landmarker: FaceLandmarker? = null
     private var lastTs = 0L
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
-    private var generation = 0L
+    @Volatile private var generation = 0L
 
-    fun initialize(): Boolean {
+    @Synchronized fun initialize(): Boolean {
         if (landmarker != null) return true
         val token = ++generation
         return try {
@@ -125,23 +126,24 @@ class FaceLandmarkerEngine(
         } catch (t: Throwable) {
             val msg = "Face model init failed: ${t.javaClass.simpleName}: ${t.message}"
             android.util.Log.e("SwarDiag", msg, t)
-            ui.post { onError(msg) }
+            ui.post { if (token == generation) onError(msg) }
             false
         }
     }
 
-    fun detectAsync(bitmap: Bitmap, timestampMs: Long) {
+    @Synchronized fun detectAsync(bitmap: Bitmap, timestampMs: Long) {
         val inst = landmarker ?: return
+        val token = generation
         val ts = if (timestampMs <= lastTs) lastTs + 1L else timestampMs
         lastTs = ts
         try {
             inst.detectAsync(BitmapImageBuilder(bitmap).build(), ts)
         } catch (t: Throwable) {
-            onError("Face inference error: ${t.message}")
+            ui.post { if (token == generation) onError("Face inference error: ${t.message}") }
         }
     }
 
-    fun close() {
+    @Synchronized fun close() {
         generation++
         runCatching { landmarker?.close() }
         landmarker = null

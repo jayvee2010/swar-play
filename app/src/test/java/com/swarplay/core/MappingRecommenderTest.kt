@@ -4,6 +4,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MappingRecommenderTest {
+    @Test fun repeatedMeasurementsCannotAssignOneCueToMultipleActions() {
+        val caps = listOf(
+            Capability(Cue.HUM, .95, .1, .01),
+            Capability(Cue.HUM, .90, .2, .02),
+            Capability(Cue.EYEBROW, .85, .2, .02)
+        )
+        val result = MappingRecommender.recommend(caps,
+            listOf(GameAction.LEFT, GameAction.LEFT, GameAction.RIGHT, GameAction.UP))
+        assertEquals(2, result.size)
+        assertEquals(result.size, result.map { it.cue }.distinct().size)
+        assertEquals(result.size, result.map { it.action }.distinct().size)
+    }
+
     @Test fun excludesUnreliableOrNotPermitted() {
         val caps = listOf(
             Capability(Cue.HAND_OPEN, .4, .3, .1),

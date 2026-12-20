@@ -42,10 +42,10 @@ Start with **My control → Calibrate**. Rate a short test and approve the contr
 
 ### Build and verify
 
-Use JDK 17, Gradle 8.9 and Android SDK 35. Set ANDROID_HOME or use local.properties, then run:
+Use JDK 17 and Android SDK 35. The included wrapper pins Gradle 8.9. Set ANDROID_HOME or use local.properties, then run:
 
 ~~~sh
-gradle testDebugUnitTest assembleDebug
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ~~~
 
 The test APK is under app/build/outputs/apk/debug/app-debug.apk. The merged build includes local JVM tests. No live sensor, actual game cut, phone latency or clinical result is implied. Verify the handset using [the movement guide](docs/HAND_MOVEMENT.md), [head guide](docs/HEAD_MOVEMENT.md), [rope guide](docs/WORDS_AND_RECALL.md) and [switch checklist](docs/SINGLE_SWITCH_FREE_PLAY.md). The external game itself is installed separately. Android 11+ is required for teaching actual rope paths.
@@ -92,10 +92,12 @@ Future: clinician-approved physical / vocal exercise recognition
 
 ## Current priorities
 
+See [current device verification](docs/DEVICE_VERIFICATION.md) for independently observed results and remaining handset checks.
+
 1. Verify the app, overlay and sensor controls on a physical phone, and document results.
-2. Implement on-device **hand landmark/exercise recognition** and guided personal calibration.
-3. Add personalised **speech word/sound recognition**, not simply tone detection.
-4. Complete the user-approved capability-to-game mapping pipeline.
+2. Verify the integrated MediaPipe hand and head calibration on physical devices, including missed tracking and held gestures.
+3. Verify personal acoustic word matching against unrelated speech, noise, permission denial and microphone interruption.
+4. Extend shared adaptive access beyond direct touch and touch scanning only after independent labelled trials and task-conflict checks; sensor practice cues are not access measurements.
 5. Support real external games with tested profiles and a compliant cross-app camera/microphone lifecycle.
 6. Validate accessibility, privacy, latency, false activations and clinician workflows before making rehabilitation effectiveness claims.
 
