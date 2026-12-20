@@ -79,3 +79,15 @@ Use Node 24 for all server test commands. On the inspected Mac, an isolated JDK,
 ## Next device session
 
 Finish installing and onboarding the original ZeptoLab `com.zeptolab.ctr.ads`. Enable **SwarPlay accessible game controls** in Android Accessibility settings manually. Then test local 2048, category previews and shared control approval; perform comfortable physical hand/head movements and personal word recordings only when prompted. Teach and visually verify rope paths on a stationary level before testing dispatch. Record observations separately from unit-test expectations.
+
+## Follow-up device session
+
+After the user attempted to enable game controls, Android's accessibility manager reported that the service had been enabled at 21:53:34 and disabled by the system accessibility shortcut at 21:53:57. Bound and enabled service sets were empty at inspection. The shortcut button is not the SwarPlay game bubble.
+
+An existing Hand Movement session showed `Hand inference error: failed precondition: The task graph hasn't been successfully started or error occurs during graph initializaton`. Logcat also reported a camera worker contending with the main thread in MediaPipe `Graph.waitUntilGraphDone()` / `getNativeHandle()`. This supports a shutdown/inference race; it does not establish that every possible model initialization error has been resolved.
+
+Serialized model initialization, frame submission and shutdown in both MediaPipe engines, and added camera-session generation checks before processing/submitting frames. This prevents overlapping access to a model during shutdown and drops obsolete camera-worker frames. The updated build passed all 171 JVM tests and debug lint, and installed successfully with `adb install -r`. MainActivity then cold-launched in 2773 ms. Live recognition regression remains pending.
+
+Before installing, ended the existing practice session through **End Session** to save its summary. Observed: one prompt, zero recognized voluntary events, one uncertain event, one manual fallback, one approved move, one completed board move, zero cancelled moves. These were observed session records, not automated gesture recognition results.
+
+A subsequent Free Play test attempt found the phone on its lock screen before the control could be tapped. No unlock code was entered or lock bypass attempted. The accessibility service remained off and the original Cut the Rope package was still absent when checked. Further device testing requires the user to unlock the phone, enable the service itself and leave SwarPlay foreground; do not use the system shortcut afterward, since it toggles the service off.

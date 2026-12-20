@@ -361,6 +361,7 @@ private fun SwarPlayPracticeRoot(
                     .also { ia ->
                         ia.setAnalyzer(exec) { proxy ->
                             try {
+                                if (cameraGeneration.get() != generation) return@setAnalyzer
                                 val bmp = proxy.toBitmap()
                                 val m = Matrix().apply {
                                     if (proxy.imageInfo.rotationDegrees != 0) {
@@ -373,6 +374,7 @@ private fun SwarPlayPracticeRoot(
                                 val upright = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
                                 if (upright !== bmp) bmp.recycle()
                                 val ts = android.os.SystemClock.uptimeMillis()
+                                if (cameraGeneration.get() != generation) return@setAnalyzer
                                 if (isHand) handEngine.detectAsync(upright, ts)
                                 else faceEngine.detectAsync(upright, ts)
                             } catch (_: Throwable) {

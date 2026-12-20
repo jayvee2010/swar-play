@@ -18,7 +18,7 @@ class HandLandmarkerEngine(
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
     @Volatile private var generation = 0L
 
-    fun initialize() {
+    @Synchronized fun initialize() {
         if (landmarker != null) return
         val token = ++generation
         try {
@@ -54,7 +54,7 @@ class HandLandmarkerEngine(
         }
     }
 
-    fun detectAsync(bitmap: Bitmap, timestampMs: Long) {
+    @Synchronized fun detectAsync(bitmap: Bitmap, timestampMs: Long) {
         val inst = landmarker ?: return
         val token = generation
         val ts = if (timestampMs <= lastTs) lastTs + 1L else timestampMs
@@ -66,7 +66,7 @@ class HandLandmarkerEngine(
         }
     }
 
-    fun close() {
+    @Synchronized fun close() {
         generation++
         runCatching { landmarker?.close() }
         landmarker = null
@@ -83,7 +83,7 @@ class FaceLandmarkerEngine(
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
     @Volatile private var generation = 0L
 
-    fun initialize() {
+    @Synchronized fun initialize() {
         if (landmarker != null) return
         val token = ++generation
         try {
@@ -117,7 +117,7 @@ class FaceLandmarkerEngine(
         }
     }
 
-    fun detectAsync(bitmap: Bitmap, timestampMs: Long) {
+    @Synchronized fun detectAsync(bitmap: Bitmap, timestampMs: Long) {
         val inst = landmarker ?: return
         val token = generation
         val ts = if (timestampMs <= lastTs) lastTs + 1L else timestampMs
@@ -129,7 +129,7 @@ class FaceLandmarkerEngine(
         }
     }
 
-    fun close() {
+    @Synchronized fun close() {
         generation++
         runCatching { landmarker?.close() }
         landmarker = null
