@@ -41,6 +41,9 @@ class PracticeTurn(
     fun arm() {
         if (stage == Stage.CHECK || stage == Stage.RESET) change(Stage.SELECT)
     }
+    fun disarmSelection() {
+        if (stage == Stage.SELECT) change(Stage.CHECK)
+    }
     fun choose(id: String) {
         if (stage != Stage.SELECT || choices.none { it.id == id }) return
         val r = TurnRecord(id, remaining)

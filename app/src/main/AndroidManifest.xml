@@ -25,6 +25,7 @@
         </activity>
         <activity android:name=".demo.DemoGameActivity" android:exported="false" />
         <activity android:name=".practice.PracticeActivity" android:exported="false"/>
+        <activity android:name=".adaptive.AccessActivity" android:exported="false"/>
         <service android:name=".practice.WordService" android:foregroundServiceType="microphone" android:exported="false"/>
         <service android:name=".game.SwarAccessibilityService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"

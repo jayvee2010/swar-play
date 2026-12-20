@@ -52,7 +52,7 @@ private const val INK = 0xff152438.toInt()
 /** Same controls for the in-app rehearsal and the service. No direct gesture API here. */
 class PracticePanel(
     context: Context, val turn: PracticeTurn, private var voice: VoiceProfile?,
-    private val hi: Boolean, private val scanMs: Long,
+    private val hi: Boolean, private var scanMs: Long,
     private val send: (String, (String) -> Unit) -> Unit,
     private val ready: () -> Boolean,
     private val close: () -> Unit
@@ -176,7 +176,17 @@ class PracticePanel(
         index = 0
         val token = turn.revision
         val label = turn.selected?.label
-        if (paused) control("Resume · check scene again") { paused = false }
+        if (paused) {
+            line("Paused · controls for this session only")
+            if (scanMs > 0) {
+                line("One-button scan · $scanMs ms")
+                if (scanMs < 5000) control("Slow down to ${minOf(5000,scanMs+500)} ms") {
+                    scanMs = minOf(5000,scanMs+500)
+                }
+                control("Switch to direct touch") { scanMs = 0 }
+            } else control("Enable one-button scan · 2000 ms") { scanMs = 2000 }
+            control("Resume · check scene again") { paused = false }
+        }
         else {
             if (label != null) line("$label ready")
             when (turn.stage) {
@@ -250,12 +260,19 @@ class PracticePanel(
                 if (label != null) control("Cancel cut") { turn.endPractice(); releaseMic() }
                 if (turn.remaining != null || turn.record?.cue != null)
                     control("End practice · Free Play") { turn.endPractice(); releaseMic() }
-                control("Pause") { if (label != null) { turn.endPractice(); releaseMic() }; paused = true }
+                control("Pause · change control") {
+                    if (label != null) { turn.endPractice(); releaseMic() }
+                    else turn.disarmSelection()
+                    paused = true
+                }
             }
         }
         if (scanMs > 0 && turn.stage !in setOf(Stage.SENDING,Stage.LISTENING,Stage.LEARN)) {
             footer.addView(Button(context).apply {
                 text = "Select"
+                setOnClickListener {
+                    if (gen == generation && held == null) { switchEdge(true); switchEdge(false) }
+                }
                 setOnTouchListener { _, e ->
                     when (e.actionMasked) {
                         MotionEvent.ACTION_DOWN -> switchEdge(true)

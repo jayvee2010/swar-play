@@ -41,9 +41,6 @@ class MainActivity : ComponentActivity() {
         var restSeconds by remember { mutableStateOf(restoredPlan.restSeconds.toString()) }
         var practiceExercise by remember { mutableStateOf(restoredPlan.exercise) }
         var message by remember { mutableStateOf("Enable the accessibility service to begin.") }
-        var cues by remember { mutableStateOf(setOf(Cue.EYEBROW, Cue.HUM)) }
-        var suggestions by remember { mutableStateOf(emptyList<Mapping>()) }
-        var approved by remember { mutableStateOf(false) }
         var historyText by remember { mutableStateOf("No completed sessions yet.") }
         var confirmClearHistory by remember { mutableStateOf(false) }
         var backendUrl by remember { mutableStateOf("") }
@@ -67,31 +64,11 @@ class MainActivity : ComponentActivity() {
                 OutlinedButton(onClick = { mode = PlayMode.REHABILITATION }) { Text("Practise Through Play") }
             }
             Text("Current mode: ${mode.name}")
-            Text("2 · Capability assessment", style = MaterialTheme.typography.titleMedium)
-            Text("Sample cues only. These checkboxes are NOT sensor calibration or verified recognition.")
-            listOf(Cue.EYEBROW, Cue.HUM, Cue.HAND_OPEN, Cue.HEAD_LEFT).forEach { cue ->
-                Row {
-                    Checkbox(
-                        checked = cue in cues,
-                        onCheckedChange = { checked ->
-                            cues = if (checked) cues + cue else cues - cue
-                            approved = false
-                        }
-                    )
-                    Text(cue.name)
-                }
-            }
+            Text("2 · Personal controls", style = MaterialTheme.typography.titleMedium)
+            Text("Test touch or scanning without sending game input. Review the suggested control before applying it.")
             Button(onClick = {
-                suggestions = MappingRecommender.recommend(cues.map { cue ->
-                    Capability(cue, if (cue == Cue.HAND_OPEN) .72 else .93, if (cue == Cue.HAND_OPEN) .7 else .2, .1)
-                }, GameAction.entries)
-                approved = false
-            }) { Text("Preview recommended controls") }
-            suggestions.forEach { Text("${it.action}: ${it.cue}") }
-            if (suggestions.isNotEmpty()) {
-                Button(onClick = { approved = true }) { Text("Approve sample mapping") }
-            }
-            Text(if (approved) "Sample mapping approved; sensors are NOT connected." else "No sample mapping approved.")
+                startActivity(Intent(this@MainActivity, com.swarplay.adaptive.AccessActivity::class.java))
+            }) { Text("Find my control") }
             HorizontalDivider()
             if (mode == PlayMode.REHABILITATION) {
                 Text("Choose practice task (demonstration only)", style = MaterialTheme.typography.titleMedium)

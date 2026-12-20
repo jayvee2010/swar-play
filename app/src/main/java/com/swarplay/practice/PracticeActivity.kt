@@ -10,6 +10,8 @@ import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import com.swarplay.core.Cue
+import com.swarplay.adaptive.AccessStore
+import com.swarplay.adaptive.AccessActivity
 import com.swarplay.game.SwarAccessibilityService
 
 class PracticeActivity : ComponentActivity() {
@@ -37,6 +39,7 @@ class PracticeActivity : ComponentActivity() {
     }
     override fun onStart() {
         super.onStart()
+        speed = AccessStore(this).approved(AccessStore.touchRoutes)?.intervalMs ?: 0L
         visible = true
         transferred = false
         home()
@@ -95,6 +98,9 @@ class PracticeActivity : ComponentActivity() {
         val choices = if (pair) RopeOpening.pair else RopeOpening.single
         button(if (pair) "B · Two ropes → switch to A" else "A · One rope → switch to B") { pair = !pair; home() }
         button(if (hi) "हिन्दी clues → English" else "English clues → हिन्दी") { hi = !hi; forget(); home() }
+        button("Find my control · test and save a pace") {
+            startActivity(Intent(this,AccessActivity::class.java))
+        }
         button("Scan · ${if (speed == 0L) "off" else "$speed ms"} · change") {
             speed = when(speed) { 0L -> 1500; 1500L -> 2500; 2500L -> 4000; else -> 0 }
             home()

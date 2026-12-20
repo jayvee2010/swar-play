@@ -108,6 +108,18 @@ class PracticeTurnTest {
         assertNull(t.take(t.revision,false))
         assertNull(t.take(t.revision,true))
     }
+    @Test fun controlChangeRequiresNewArmAndPreservesUnusedPrompt() {
+        val t = PracticeTurn(RopeOpening.single,Cue.WORD) { _,_ -> true }
+        t.arm()
+        t.disarmSelection()
+        t.choose("CUT_ONLY")
+        assertEquals(Stage.CHECK,t.stage)
+        assertNull(t.selected)
+        t.arm()
+        t.choose("CUT_ONLY")
+        assertEquals(Stage.WORD,t.stage)
+        assertNull(t.remaining)
+    }
 
     @Test fun cancellationNeverRestoresPrompt() {
         val t = session()

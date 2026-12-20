@@ -1,5 +1,7 @@
 # SwarPlay — One engine. Two purposes.
 
+**Find my control** · [Adaptive access and five-category integration](docs/ADAPTIVE_ACCESS.md) covers local calibration, manual approval, model limits and how to add verified inputs.
+
 **Speech and recall branch** · See [Words and picture recall](docs/WORDS_AND_RECALL.md) for the new sample activities, test procedure and integration boundaries. The original feature table and build audit below describe the earlier baseline.
 
 SwarPlay is a smartphone-native adaptive gaming prototype built around **two independent purposes**:
