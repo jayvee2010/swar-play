@@ -23,7 +23,16 @@ The local branch **feat/speech-and-recall** integrates main (4bb6804), ganesh-wo
 | Picture recall | Preview or a verified rope | Apple and Sun, plus a single-object task |
 | Free Play | Built-in 2048, taught rope paths or advanced overlays | Direct touch or single-switch scanning |
 
-Start with **Find my control**. Rate a short test and approve the control. The [adaptive access profile](docs/ADAPTIVE_ACCESS.md) supplies touch or scan timing to all five routes. Free Play → Choose a game → Play 2048 works without camera, accessibility permission, a network connection or a practice plan. Switch settings, games & history opens the additional directional test board and external game presets. Use **Use my personal control** there to import the approved setting while preserving overlay order and confirmation preferences. The head and hum access switches are experimental in that test board.
+Start with **My control → Calibrate**. Rate a short test and approve the control. The [adaptive access profile](docs/ADAPTIVE_ACCESS.md) supplies touch or scan timing to all five routes. 2048 → Free Play works without camera, accessibility permission, a network connection or a practice plan. Settings opens the additional directional test board and external game presets. Use **Use my personal control** there to import the approved setting while preserving overlay order and confirmation preferences. The head and hum access switches are experimental in that test board.
+
+### Floating launcher and phone test
+
+1. Open SwarPlay and choose **Open accessibility settings**. Enable SwarPlay accessible game controls, return to SwarPlay, then turn on **Floating bubble**. It stays enabled for the service session. No draw-over-other-apps permission is needed.
+2. Tap **Try bubble on home screen**. Drag the handle to either edge, rotate the phone, then tap to open the shortcuts. Hide and re-enable it. Check that the handle disappears on lock and during active controls.
+3. Verify that Hand and Head use the same built-in 2048 board. Check both calibrated and manual confirmation, wrong-side turns, a held cue and Free Play after the sample. The test board under Settings is for input diagnostics.
+4. Install the original Cut the Rope by ZeptoLab separately. Finish onboarding. Use a stationary opening. Tap the bubble, select Words or Picture recall, then teach and test each required path. The launcher opens setup without sending any gesture. Verify the rope actually broke before saving a path. Reset the level manually.
+5. Test the two practice modes with a fresh alignment for each. Confirm an incorrect picture leaves the chosen rope intact. Check unrelated speech, microphone denial, screen lock, switching apps, and a second attempt after a reset. Never arm on ads or menus.
+6. Verify the adaptive pace with touch and scan. Online clues are optional. Internet permission remains available for a configured server and optional upload. Record the device, Android and game versions and measured outcomes separately.
 
 ### Build and verify
 
@@ -33,7 +42,7 @@ Use JDK 17, Gradle 8.9 and Android SDK 35. Set ANDROID_HOME or use local.propert
 gradle testDebugUnitTest assembleDebug
 ~~~
 
-The test APK is under app/build/outputs/apk/debug/app-debug.apk. The merged build passed 166 local JVM tests. No live sensor, actual game cut, phone latency or clinical result is implied. Verify the handset using [the movement guide](docs/HAND_MOVEMENT.md), [head guide](docs/HEAD_MOVEMENT.md), [rope guide](docs/WORDS_AND_RECALL.md) and [switch checklist](docs/SINGLE_SWITCH_FREE_PLAY.md). The external game itself is installed separately. Android 11+ is required for teaching actual rope paths.
+The test APK is under app/build/outputs/apk/debug/app-debug.apk. The merged build includes local JVM tests. No live sensor, actual game cut, phone latency or clinical result is implied. Verify the handset using [the movement guide](docs/HAND_MOVEMENT.md), [head guide](docs/HEAD_MOVEMENT.md), [rope guide](docs/WORDS_AND_RECALL.md) and [switch checklist](docs/SINGLE_SWITCH_FREE_PLAY.md). The external game itself is installed separately. Android 11+ is required for teaching actual rope paths.
 
 ### Ownership and integration boundaries
 

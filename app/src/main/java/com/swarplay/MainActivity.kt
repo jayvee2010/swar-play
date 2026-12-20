@@ -161,8 +161,8 @@ class MainActivity : ComponentActivity() {
                 }
                 Text("Selected: ${practiceExercise.name}. This overlay uses manual hand confirmation. Choose Hand movement on Home for camera practice.")
             }
-            Text("3 · Test controls on a visible game", style = MaterialTheme.typography.titleMedium)
-            Text("Start the built-in test board to verify the overlay sends swipes. No other game needed.")
+            Text("3 · Switch diagnostics", style = MaterialTheme.typography.titleMedium)
+            Text("Check head, hum and switch inputs on the diagnostic board. For 2048, use the game on Home.")
             Button(onClick = {
                 val bridge = SwarAccessibilityService.active
                 if (bridge == null) {
@@ -191,10 +191,10 @@ class MainActivity : ComponentActivity() {
                     startActivity(Intent(this@MainActivity, DemoGameActivity::class.java))
                     message = "Test board launched. Use overlay arrows then Move/confirm."
                 }
-            }) { Text("PLAY BUILT-IN TEST GAME") }
+            }) { Text("Test overlay controls") }
 
             HorizontalDivider()
-            Text("4 · External game (multi-game adapter)", style = MaterialTheme.typography.titleMedium)
+            Text("4 · Other games", style = MaterialTheme.typography.titleMedium)
             Text("Choose an experimental preset or enter a swipe-based game package. Verify each game first.")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
@@ -429,7 +429,7 @@ class MainActivity : ComponentActivity() {
                 }
             }) { Text("Upload history to backend") }
             Text(backendText)
-            Text("MVP status", style = MaterialTheme.typography.titleMedium)
+            Text("About this build", style = MaterialTheme.typography.titleMedium)
             Text("Working foundation: manual overlay → session policy → Android gestures.")
             Text("Head and hum controls here use the demo game. Open Words & picture recall for a personal sound preview and separate game calibration.")
             Text("Sound input needs permission. Voice examples stay in memory.")

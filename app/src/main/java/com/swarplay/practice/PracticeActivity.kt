@@ -43,6 +43,7 @@ class PracticeActivity : ComponentActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        pair = getSharedPreferences("ropeLayout", MODE_PRIVATE).getBoolean("pair",false)
         SwarAccessibilityService.active?.stopControls()
     }
     override fun onStart() {
@@ -79,7 +80,8 @@ class PracticeActivity : ComponentActivity() {
     private fun heading(s: String) {
         list.addView(TextView(this).apply {
             text = s
-            textSize = 24f
+            textSize = 22f
+            setTypeface(typeface,android.graphics.Typeface.BOLD)
             setTextColor(Color.rgb(20,44,69))
             setPadding(0,dp(16),0,dp(8))
         })
@@ -96,7 +98,19 @@ class PracticeActivity : ComponentActivity() {
         list.addView(Button(this).apply {
             text = s
             isAllCaps = false
-            minHeight = dp(52)
+            minHeight = dp(54)
+            val primary = s.startsWith("Play ·") || s.startsWith("Open accessibility") || s == "Ready"
+            setTextColor(if (primary) Color.WHITE else Color.rgb(13,69,67))
+            textSize = 16f
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(12),dp(10),dp(12),dp(10))
+            val shape = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (primary) Color.rgb(0,104,90) else Color.rgb(219,240,235))
+                cornerRadius = dp(15).toFloat()
+            }
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33358b81),shape,null)
+            layoutParams = LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(8) }
             setOnClickListener { if (isAttachedToWindow) run() }
         })
     }
@@ -141,10 +155,43 @@ class PracticeActivity : ComponentActivity() {
     private fun home(status: String = "") {
         page(kind.title + " · Cut the Rope")
         if (status.isNotBlank()) note(status)
-        note("Cut the Rope · original Android edition. Practice uses one sample prompt, then Free Play. Stop at any time.")
+        val game = packageManager.getLaunchIntentForPackage(GAME)
+        val live = Build.VERSION.SDK_INT >= 30 && game != null && SwarAccessibilityService.active != null
+        note(if (kind.task == null) "Play without practice. Each cut needs a fresh scene check."
+            else "One sample prompt, then Free Play. You can skip or stop at any time.")
         val choices = if (pair) RopeOpening.pair else RopeOpening.single
-        button(if (pair) "B · Two ropes → switch to A" else "A · One rope → switch to B") { pair = !pair; home() }
-        button(if (hi) "हिन्दी clues → English" else "English clues → हिन्दी") { hi = !hi; forget(); home() }
+        button(if (pair) "Two ropes · switch to one" else "One rope · switch to two") {
+            pair = !pair
+            getSharedPreferences("ropeLayout",MODE_PRIVATE).edit().putBoolean("pair",pair).apply()
+            home()
+        }
+        if (live) {
+            note("Check the level before each cut. Teach the selected rope paths first.")
+            button("Play · ${kind.title}") { launch(Setup(choices,kind.task,hi,speed),false) }
+            if (kind.task != null) button("Play · Free Play") { launch(Setup(choices,null,hi,speed),false) }
+            for (choice in choices) {
+                button("Teach and test · ${choice.label}") { launch(Setup(choices,null,hi,0,choice),false) }
+            }
+            note("Reset the level manually between tests. Stop on menus or ads.")
+        } else {
+            if (Build.VERSION.SDK_INT < 30) note("Android 11 or newer is needed for live cuts.")
+            else {
+                if (game == null) {
+                    note("Install the original game and finish its tutorial. You can still preview this activity below.")
+                    button("Find Cut the Rope on Google Play") {
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                            "https://play.google.com/store/apps/details?id=$GAME"))) }
+                            .onFailure { home("Search Google Play for Cut the Rope by ZeptoLab.") }
+                    }
+                }
+                if (SwarAccessibilityService.active == null) {
+                    note("Enable SwarPlay in Accessibility to display the controls and send a taught swipe.")
+                    button("Open accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                }
+            }
+        }
+        heading("Controls")
+        if (kind.task == Cue.WORD) button(if (hi) "हिन्दी clues → English" else "English clues → हिन्दी") { hi = !hi; forget(); home() }
         button("Find my control · test and save a pace") {
             startActivity(Intent(this,AccessActivity::class.java))
         }
@@ -185,22 +232,27 @@ class PracticeActivity : ComponentActivity() {
             else { forget(); enrol() }
         }
         }
-        heading("On the game")
-        note("Android 11+ · Enable SwarPlay to display controls and send one taught swipe. Finish onboarding first. Manually reset before each test. Only arm on a matching stationary level. Stop on ads or menus.")
-        button("Accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        choices.forEach { choice ->
-            button("Teach and test · ${choice.label}") { launch(Setup(choices,null,hi,0,choice),false) }
-        }
-        for ((cue,label) in modes) button("Open game · $label") { launch(Setup(choices,cue,hi,speed),false) }
         val saved = getSharedPreferences("lastPracticeTurn", MODE_PRIVATE)
         heading("Last local events")
         for (key in listOf("sample","free")) saved.getString(key,null)?.let { note(it.substringAfter(" · ")) }
+        button("Back to games") { finish() }
         button("Clear results, voice examples and game paths") {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Clear saved rope paths and results?")
+                .setMessage("You will need to teach your rope paths again.")
+                .setNegativeButton("Keep",null)
+                .setPositiveButton("Clear") { _,_ -> clearGameData() }.show()
+        }
+    }
+
+    private fun clearGameData() {
+            val saved = getSharedPreferences("lastPracticeTurn", MODE_PRIVATE)
             saved.edit().clear().apply()
+            getSharedPreferences("ropeLayout", MODE_PRIVATE).edit().clear().apply()
+            pair = false
             getSharedPreferences("verifiedRopes",MODE_PRIVATE).edit().clear().apply()
             forget()
             home("Cleared.")
-        }
     }
 
     private fun enrol(status: String = "") {

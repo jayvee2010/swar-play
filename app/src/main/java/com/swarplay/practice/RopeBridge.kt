@@ -29,7 +29,7 @@ fun Context.newTurn(setup: Setup): PracticeTurn {
 
 /** A separate gesture adapter inside the existing service, mutually exclusive with direction mode. */
 @androidx.annotation.RequiresApi(30)
-class RopeBridge(private val service: AccessibilityService, private var setup: Setup) {
+class RopeBridge(private val service: AccessibilityService, private var setup: Setup, private val onClosed: () -> Unit) {
     private val wm = service.getSystemService(WindowManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val storage = service.getSharedPreferences("verifiedRopes",Context.MODE_PRIVATE)
@@ -255,5 +255,6 @@ class RopeBridge(private val service: AccessibilityService, private var setup: S
         WordService.current?.close()
         overlay?.let { runCatching { wm.removeViewImmediate(it) } }
         overlay = null
+        onClosed()
     }
 }

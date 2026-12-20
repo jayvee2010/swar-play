@@ -1,5 +1,8 @@
 package com.swarplay.game
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
@@ -28,8 +31,40 @@ import com.swarplay.access.SwitchInputRouter
  */
 class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
     companion object {
-        @Volatile var active: SwarAccessibilityService? = null
+        var active by mutableStateOf<SwarAccessibilityService?>(null)
             private set
+    }
+
+    private val launcher by lazy { PlayBubble(this) { enableBubble(false) } }
+    var launcherEnabled by mutableStateOf(false)
+        private set
+    private var outsideApp = false
+    private var receiverRegistered = false
+    private val screenReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
+            if (intent.action == android.content.Intent.ACTION_SCREEN_OFF) {
+                outsideApp = false
+                launcher.hide()
+                stopControls()
+            } else refreshBubble()
+        }
+    }
+    fun enableBubble(enabled: Boolean) {
+        launcherEnabled = enabled
+        refreshBubble()
+    }
+    private fun refreshBubble() {
+        if (!launcherEnabled || !outsideApp || allowedProfile != null || rope != null) launcher.hide()
+        else launcher.show()
+    }
+    private fun disconnect() {
+        enableBubble(false)
+        if (receiverRegistered) {
+            unregisterReceiver(screenReceiver)
+            receiverRegistered = false
+        }
+        stopControls()
+        if (active === this) active = null
     }
 
     val session = SessionController()
@@ -38,17 +73,22 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
     @androidx.annotation.RequiresApi(30)
     fun beginRopes(setup: com.swarplay.practice.Setup) {
         stopControls()
-        rope = com.swarplay.practice.RopeBridge(this, setup)
+        launcher.hide()
+        rope = com.swarplay.practice.RopeBridge(this, setup) {
+            rope = null
+            refreshBubble()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        launcher.hide()
         if (rope != null) stopControls()
+        refreshBubble()
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
-        stopControls()
-        active = null
+        disconnect()
         return super.onUnbind(intent)
     }
     private var allowedProfile: GameProfile? = null
@@ -234,6 +274,13 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
     override fun onServiceConnected() {
         super.onServiceConnected()
         active = this
+        if (!receiverRegistered) {
+            registerReceiver(screenReceiver,android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_SCREEN_OFF)
+                addAction(android.content.Intent.ACTION_USER_PRESENT)
+            })
+            receiverRegistered = true
+        }
     }
 
     fun begin(
@@ -248,6 +295,7 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
     ) {
         stopControls()
         sessionEpoch++
+        launcher.hide()
         allowedProfile = profile
         activeExternalConfig = null
         demoBoardRegion = null
@@ -293,6 +341,12 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
         if (android.os.Build.VERSION.SDK_INT >= 30 && event != null) rope?.event(event)
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val next = event.packageName?.toString()
+            if (next == packageName && event.className?.toString()?.startsWith(packageName) != true &&
+                outsideApp && launcherEnabled && allowedProfile == null && rope == null) return
+            outsideApp = next != null && next !in setOf(packageName,"android","com.android.systemui",
+                "com.android.settings","com.android.permissioncontroller","com.google.android.permissioncontroller",
+                "com.android.packageinstaller","com.google.android.packageinstaller")
+            if (next != foregroundPackage && launcherEnabled && outsideApp) launcher.collapse()
             if (foregroundPackage != next) {
                 switchRouter.reset()
                 if (activeExternalConfig != null && foregroundPackage == allowedProfile?.packageName) {
@@ -301,14 +355,14 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
                 }
             }
             foregroundPackage = next
+            refreshBubble()
         }
     }
 
     override fun onInterrupt() = stopControls()
 
     override fun onDestroy() {
-        stopControls()
-        active = null
+        disconnect()
         super.onDestroy()
     }
 
@@ -329,6 +383,7 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
         demoBoardRegion = null
         foregroundPackage = null
         removeOverlay()
+        refreshBubble()
     }
 
     /** Locally stored aggregate practice events, not exercise-quality measurements. */
@@ -370,12 +425,13 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
                 panel.addView(this)
             }
             scanButton = controlButton("ACTIVATE / single switch") {
-                onSwitchPulse(SwitchSource.TOUCH)
+                if (switchRouter.pressedSource == SwitchSource.TOUCH) onSwitchUp(SwitchSource.TOUCH)
+                else onSwitchPulse(SwitchSource.TOUCH)
             }.also {
-                it.setOnTouchListener { _, event ->
+                it.setOnTouchListener { view, event ->
                     when (event.actionMasked) {
                         android.view.MotionEvent.ACTION_DOWN -> onSwitchDown(SwitchSource.TOUCH)
-                        android.view.MotionEvent.ACTION_UP -> onSwitchUp(SwitchSource.TOUCH)
+                        android.view.MotionEvent.ACTION_UP -> if (switchRouter.pressedSource == SwitchSource.TOUCH) view.performClick()
                         android.view.MotionEvent.ACTION_CANCEL, android.view.MotionEvent.ACTION_POINTER_DOWN ->
                             switchRouter.release(SwitchSource.TOUCH)
                     }
