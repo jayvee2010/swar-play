@@ -57,6 +57,9 @@ class MainActivity : ComponentActivity() {
             Text("SwarPlay", style = MaterialTheme.typography.headlineLarge)
             Text("One engine. Two purposes.")
             Text("Accessibility is always available. Rehabilitation is optional.")
+            Button(onClick = {
+                startActivity(Intent(this@MainActivity, com.swarplay.practice.PracticeActivity::class.java))
+            }) { Text("Words & picture recall · Cut the Rope") }
             HorizontalDivider()
             Text("1 · Choose your experience", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -169,6 +172,7 @@ class MainActivity : ComponentActivity() {
                 message = when {
                     service == null -> "Enable the SwarPlay Accessibility Service first."
                     packageName == applicationContext.packageName -> "Choose a separate game."
+                    packageName == com.swarplay.practice.GAME -> "Use Words & picture recall to teach a rope path first."
                     launch == null -> "Could not find a launchable installed game package."
                     mode == PlayMode.REHABILITATION && (limit == null || limit !in RehabPlanJson.PROMPT_LIMIT_RANGE) ->
                         "Choose a prompt limit between 1 and 100."
@@ -311,7 +315,7 @@ class MainActivity : ComponentActivity() {
             Text(backendText)
             Text("MVP status", style = MaterialTheme.typography.titleMedium)
             Text("Working foundation: manual overlay → session policy → Android gestures.")
-            Text("Experimental sensors work only with the built-in demo game. Cognitive recall is interactive. Hand exercise recognition, personalised vocal-word recognition, mapping activation and clinical tracking remain in development.")
+            Text("Head and hum controls here use the demo game. Open Words & picture recall for a personal sound preview and separate game calibration.")
             Text("Privacy: microphone only runs after permission and Enable sound in the test board. Raw audio is not saved.")
         }
     }

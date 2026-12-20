@@ -1,5 +1,7 @@
 # SwarPlay — One engine. Two purposes.
 
+**Speech and recall branch** · See [Words and picture recall](docs/WORDS_AND_RECALL.md) for the new sample activities, test procedure and integration boundaries. The original feature table and build audit below describe the earlier baseline.
+
 SwarPlay is a smartphone-native adaptive gaming prototype built around **two independent purposes**:
 
 - **Accessibility Mode — Play Your Way:** player-directed, accessible controls for compatible games; no therapist or rehabilitation exercises required.

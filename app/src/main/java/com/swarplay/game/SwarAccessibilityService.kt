@@ -27,6 +27,24 @@ class SwarAccessibilityService : AccessibilityService() {
     }
 
     val session = SessionController()
+    private var rope: com.swarplay.practice.RopeBridge? = null
+
+    @androidx.annotation.RequiresApi(30)
+    fun beginRopes(setup: com.swarplay.practice.Setup) {
+        stopControls()
+        rope = com.swarplay.practice.RopeBridge(this, setup)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (rope != null) stopControls()
+    }
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        stopControls()
+        active = null
+        return super.onUnbind(intent)
+    }
     private var allowedProfile: GameProfile? = null
     private var foregroundPackage: String? = null
     private var gestureInFlight = false
@@ -56,6 +74,7 @@ class SwarAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (android.os.Build.VERSION.SDK_INT >= 30 && event != null) rope?.event(event)
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             foregroundPackage = event.packageName?.toString()
         }
@@ -70,6 +89,8 @@ class SwarAccessibilityService : AccessibilityService() {
     }
 
     fun stopControls() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) rope?.stop()
+        rope = null
         savePracticeSummary()
         session.stop()
         stopListener?.invoke()
