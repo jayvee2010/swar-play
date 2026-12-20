@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -24,6 +25,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +51,7 @@ import com.swarplay.core.*
 import com.swarplay.data.RehabPlanStore
 import com.swarplay.data.SessionSummaryStore
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -150,6 +154,7 @@ private fun SwarPlayPracticeRoot(
     var board by remember { mutableStateOf(Game2048Board()) }
     var statusMessage by remember { mutableStateOf(if (freeOnly) "Choose a direction to slide tiles." else "Camera processing stays on this phone.") }
     var cameraRunning by remember { mutableStateOf(false) }
+    var autoPickMove by remember { mutableStateOf(false) }
     var summarySnapshot by remember { mutableStateOf<SessionSummary?>(null) }
 
     // Hand state
@@ -161,6 +166,8 @@ private fun SwarPlayPracticeRoot(
     var handFeatures by remember { mutableStateOf<HandMovementFeatures?>(null) }
     val handRestSamples = remember { mutableStateListOf<Float>() }
     val handOpenSamples = remember { mutableStateListOf<Float>() }
+    var lastDiagMs by remember { mutableLongStateOf(0L) }
+    var lastFrameDiagMs by remember { mutableLongStateOf(0L) }
 
     // Head state
     val headAnalyzer = remember { HeadPoseAnalyzer() }
@@ -230,6 +237,12 @@ private fun SwarPlayPracticeRoot(
                 handFrame = frame
                 val f = handAnalyzer.analyze(frame, selectedHand)
                 handFeatures = f
+                val now = System.currentTimeMillis()
+                if (now - lastDiagMs >= 1000L) {
+                    lastDiagMs = now
+                    val sides = frame.detectedHands.joinToString(",") { "${it.handedness.name}:${"%.2f".format(it.confidence)}" }
+                    Log.d("SwarDiag", "HAND hands=${frame.detectedHands.size} [$sides] sel=${selectedHand.name} ok=${f.handPresence} open=${"%.2f".format(f.opennessSignal)} issue=${f.issueReason}")
+                }
                 if (session.state != SessionController.State.AWAITING_CUE || frame.timestampMs <= armedAt) return@HandLandmarkerEngine
                 if (!neutralSeen && handProfile.autoConfirmEnabled) {
                     neutralSeen = f.handPresence && f.trackingState !in setOf(TrackingState.UNCERTAIN,TrackingState.UNAVAILABLE) &&
@@ -273,6 +286,11 @@ private fun SwarPlayPracticeRoot(
                     rightThresholdRelDeg = headProfile.rightTriggerRelDeg
                 )
                 headFeatures = f
+                val now = System.currentTimeMillis()
+                if (now - lastDiagMs >= 1000L) {
+                    lastDiagMs = now
+                    Log.d("SwarDiag", "HEAD faces=${frame.faceCount} ok=${f.facePresence} yaw=${"%.1f".format(f.yawDeg)} matrix=${f.usedMatrix} issue=${f.issueReason}")
+                }
                 if (session.state != SessionController.State.AWAITING_CUE || frame.timestampMs <= armedAt) return@FaceLandmarkerEngine
                 val release = headProfile.releaseFor(headCueSide)
                 if (!neutralSeen && release != null) {
@@ -323,11 +341,17 @@ private fun SwarPlayPracticeRoot(
         stopCamera()
         val generation = cameraGeneration.get()
         val pv = previewViewRef ?: return
-        if (isHand) {
+        val modelReady = if (isHand) {
             handDetector.updateProfile(handProfile)
+            if (step == PracticeScreenStep.PLAY && session.state == SessionController.State.AWAITING_CUE) {
+                handDetector.arm()
+            }
             handEngine.initialize()
         } else {
             headDetector.updateProfile(headProfile)
+            if (step == PracticeScreenStep.PLAY && session.state == SessionController.State.AWAITING_CUE) {
+                headDetector.presentCue(headCueSide)
+            }
             faceEngine.initialize()
         }
         val exec = Executors.newSingleThreadExecutor()
@@ -348,21 +372,27 @@ private fun SwarPlayPracticeRoot(
                         ia.setAnalyzer(exec) { proxy ->
                             try {
                                 val bmp = proxy.toBitmap()
+                                val rawW = bmp.width
+                                val rawH = bmp.height
                                 val m = Matrix().apply {
                                     if (proxy.imageInfo.rotationDegrees != 0) {
                                         postRotate(proxy.imageInfo.rotationDegrees.toFloat())
                                     }
                                     if (mirrorPreview) {
-                                        postScale(-1f, 1f, bmp.width / 2f, bmp.height / 2f)
+                                        postScale(-1f, 1f, rawW / 2f, rawH / 2f)
                                     }
                                 }
-                                val upright = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+                                val upright = Bitmap.createBitmap(bmp, 0, 0, rawW, rawH, m, true)
                                 if (upright !== bmp) bmp.recycle()
                                 val ts = System.currentTimeMillis()
+                                if (ts - lastFrameDiagMs >= 1000L) {
+                                    lastFrameDiagMs = ts
+                                    Log.d("SwarDiag", "FRAME ${rawW}x${rawH} rot=${proxy.imageInfo.rotationDegrees} upright=${upright.width}x${upright.height} mirror=$mirrorPreview")
+                                }
                                 if (isHand) handEngine.detectAsync(upright, ts)
                                 else faceEngine.detectAsync(upright, ts)
-                            } catch (_: Throwable) {
-                                // Safely drop malformed frame without faking recognition.
+                            } catch (t: Throwable) {
+                                Log.w("SwarDiag", "FRAME_ERR ${t.javaClass.simpleName}: ${t.message}")
                             } finally {
                                 proxy.close()
                             }
@@ -370,7 +400,9 @@ private fun SwarPlayPracticeRoot(
                     }
                 p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis)
                 cameraRunning = true
-                statusMessage = if (isHand) "Front camera active — MediaPipe Hand Landmarker." else "Front camera active — MediaPipe Face Landmarker."
+                if (modelReady) {
+                    statusMessage = if (isHand) "Front camera active — MediaPipe Hand Landmarker." else "Front camera active — MediaPipe Face Landmarker."
+                }
             } catch (t: Throwable) {
                 statusMessage = "Camera unavailable: ${t.message ?: "check permissions"}"
                 stopCamera()
@@ -412,9 +444,8 @@ private fun SwarPlayPracticeRoot(
     val currentState = remember(sessionTick) { session.state }
     val useCamera = !manual && hasCameraPermission && (step == PracticeScreenStep.CALIBRATE ||
         (step == PracticeScreenStep.PLAY && currentState in setOf(SessionController.State.READY,SessionController.State.AWAITING_CUE)))
-    LaunchedEffect(step, useCamera, module, mirrorPreview) {
-        if (useCamera) {
-            delay(150L)
+    LaunchedEffect(step, useCamera, module, mirrorPreview, previewViewRef) {
+        if (useCamera && previewViewRef != null) {
             startCamera()
         } else {
             stopCamera()
@@ -471,6 +502,20 @@ private fun SwarPlayPracticeRoot(
                 else "Manual mode · choose Play this move to continue."
         }
         sessionTick++
+    }
+
+    // Opt-in only: queues the best legal 2048 move locally so the player just performs their exercise.
+    // Free Play stays strictly manual, and neutralSeen still gates every trigger until return to rest.
+    LaunchedEffect(step, autoPickMove, currentState, board, freeOnly) {
+        if (step == PracticeScreenStep.PLAY && !freeOnly && autoPickMove &&
+            currentState == SessionController.State.READY && !board.isGameOver()
+        ) {
+            val best = Game2048Solver.bestMove(board)
+            if (best != null) {
+                chooseDirection(best)
+                statusMessage = "AI queued ${best.name} — start at rest, then do your ${if (isHand) "hand" else "head"} move."
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -562,6 +607,20 @@ private fun SwarPlayPracticeRoot(
                                 }
                             }
                         }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text("Auto-pick best move (on-device AI)", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Queues the best legal 2048 move automatically so you just do your exercise. Free Play stays manual.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            Switch(checked = autoPickMove, onCheckedChange = { autoPickMove = it })
+                        }
                     }
                 }
 
@@ -596,6 +655,7 @@ private fun SwarPlayPracticeRoot(
             PracticeScreenStep.CALIBRATE -> {
                 CameraWithOverlay(
                     onPreviewReady = { previewViewRef = it },
+                    onPreviewDisposed = { if (previewViewRef === it) previewViewRef = null },
                     isHand = isHand,
                     handFrame = handFrame,
                     faceFrame = faceFrame
@@ -605,6 +665,13 @@ private fun SwarPlayPracticeRoot(
                 if (isHand) {
                     val liveVal = handFeatures?.opennessSignal ?: 0f
                     SignalBar("Live hand-opening signal", liveVal, handProfile.triggerThreshold.takeIf { handProfile.autoConfirmEnabled }, 1.0f)
+                    handFeatures?.issueReason?.let {
+                        Text(it, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Mirror front camera")
+                        Switch(checked = mirrorPreview, onCheckedChange = { mirrorPreview = it })
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         HandSide.entries.forEach { s ->
                             FilterChip(selected = selectedHand == s, onClick = { selectedHand = s }, label = { Text(s.label) })
@@ -613,13 +680,25 @@ private fun SwarPlayPracticeRoot(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
                             onClick = {
-                                handFeatures?.takeIf { it.handPresence }?.let { handRestSamples.add(it.opennessSignal) }
+                                val feat = handFeatures
+                                if (feat != null && feat.handPresence) {
+                                    handRestSamples.add(feat.opennessSignal)
+                                    statusMessage = "Saved Rest sample (${handRestSamples.size}/3): ${"%.2f".format(feat.opennessSignal)}"
+                                } else {
+                                    statusMessage = feat?.issueReason ?: "No hand detected yet — show one palm or switch to Either hand."
+                                }
                             },
                             modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                         ) { Text("Rest (${handRestSamples.size}/3)") }
                         OutlinedButton(
                             onClick = {
-                                handFeatures?.takeIf { it.handPresence }?.let { handOpenSamples.add(it.opennessSignal) }
+                                val feat = handFeatures
+                                if (feat != null && feat.handPresence) {
+                                    handOpenSamples.add(feat.opennessSignal)
+                                    statusMessage = "Saved Open sample (${handOpenSamples.size}/3): ${"%.2f".format(feat.opennessSignal)}"
+                                } else {
+                                    statusMessage = feat?.issueReason ?: "No hand detected yet — show one palm or switch to Either hand."
+                                }
                             },
                             modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                         ) { Text("Open (${handOpenSamples.size}/3)") }
@@ -640,21 +719,48 @@ private fun SwarPlayPracticeRoot(
                     val neutralYaw = headNeutralSamples.average().toFloat().takeIf { !it.isNaN() } ?: headProfile.neutralYawDeg
                     val relYaw = (headFeatures?.yawDeg ?: 0f) - neutralYaw
                     Text("Live relative yaw: ${"%.1f".format(relYaw)}° · ${if (headFeatures?.usedMatrix == true) "4×4 pose matrix" else "landmark fallback"}")
+                    headFeatures?.issueReason?.let {
+                        Text(it, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Text("Mirror front camera")
                         Switch(checked = mirrorPreview, onCheckedChange = { mirrorPreview = it })
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
-                            onClick = { headFeatures?.takeIf { it.facePresence }?.let { headNeutralSamples.add(it.yawDeg) } },
+                            onClick = {
+                                val feat = headFeatures
+                                if (feat != null && feat.facePresence) {
+                                    headNeutralSamples.add(feat.yawDeg)
+                                    statusMessage = "Saved Neutral sample (${headNeutralSamples.size}): ${"%.1f".format(feat.yawDeg)}°"
+                                } else {
+                                    statusMessage = feat?.issueReason ?: "No face detected yet — center your face in good lighting."
+                                }
+                            },
                             modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                         ) { Text("Neutral (${headNeutralSamples.size})") }
                         OutlinedButton(
-                            onClick = { headFeatures?.takeIf { it.facePresence }?.let { headLeftSamples.add(relYaw) } },
+                            onClick = {
+                                val feat = headFeatures
+                                if (feat != null && feat.facePresence) {
+                                    headLeftSamples.add(relYaw)
+                                    statusMessage = "Saved Left sample (${headLeftSamples.size}): ${"%.1f".format(relYaw)}°"
+                                } else {
+                                    statusMessage = feat?.issueReason ?: "No face detected yet — center your face in good lighting."
+                                }
+                            },
                             modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                         ) { Text("Left (${headLeftSamples.size})") }
                         OutlinedButton(
-                            onClick = { headFeatures?.takeIf { it.facePresence }?.let { headRightSamples.add(relYaw) } },
+                            onClick = {
+                                val feat = headFeatures
+                                if (feat != null && feat.facePresence) {
+                                    headRightSamples.add(relYaw)
+                                    statusMessage = "Saved Right sample (${headRightSamples.size}): ${"%.1f".format(relYaw)}°"
+                                } else {
+                                    statusMessage = feat?.issueReason ?: "No face detected yet — center your face in good lighting."
+                                }
+                            },
                             modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                         ) { Text("Right (${headRightSamples.size})") }
                     }
@@ -710,8 +816,23 @@ private fun SwarPlayPracticeRoot(
                     Text("Score: ${board.score} · Moves: ${board.moves}", style = MaterialTheme.typography.titleSmall)
                 }
 
-                // Live 2048 board
-                Game2048BoardView(board = board)
+                // Live 2048 board (supports direct swipe in addition to direction buttons)
+                Game2048BoardView(
+                    board = board,
+                    onSwipe = { dir ->
+                        if (currentState == SessionController.State.READY ||
+                            currentState == SessionController.State.FREE_PLAY
+                        ) chooseDirection(dir)
+                    }
+                )
+                if (board.isGameOver()) {
+                    Text(
+                        "No more moves left — tap Reset 2048 to start a new board.",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
 
                 // Independent Head orientation cue banner when awaiting movement
                 if (!isHand && currentState == SessionController.State.AWAITING_CUE && pendingAction != null) {
@@ -732,7 +853,25 @@ private fun SwarPlayPracticeRoot(
                                 else "Turn comfortably toward the ${headCueSide.label.lowercase()} to confirm ${pendingAction.name}.",
                                 textAlign = TextAlign.Center
                             )
+                            if (autoPickMove) {
+                                Text(
+                                    "Queued by on-device 2048 AI · Turn off auto-pick below to choose manually next turn.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
+                    }
+                }
+
+                if (!freeOnly && currentState != SessionController.State.FREE_PLAY) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Auto-pick best move (on-device AI)", style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = autoPickMove, onCheckedChange = { autoPickMove = it })
                     }
                 }
 
@@ -740,6 +879,7 @@ private fun SwarPlayPracticeRoot(
                 if (useCamera) {
                     CameraWithOverlay(
                         onPreviewReady = { previewViewRef = it },
+                        onPreviewDisposed = { if (previewViewRef === it) previewViewRef = null },
                         isHand = isHand,
                         handFrame = handFrame,
                         faceFrame = faceFrame,
@@ -916,6 +1056,7 @@ private fun SwarPlayPracticeRoot(
 @Composable
 private fun CameraWithOverlay(
     onPreviewReady: (PreviewView) -> Unit,
+    onPreviewDisposed: (PreviewView) -> Unit,
     isHand: Boolean,
     handFrame: HandDetectionFrame?,
     faceFrame: FaceDetectionFrame?,
@@ -936,6 +1077,7 @@ private fun CameraWithOverlay(
                     onPreviewReady(this)
                 }
             },
+            onRelease = onPreviewDisposed,
             modifier = Modifier.fillMaxSize()
         )
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -993,12 +1135,44 @@ private fun SignalBar(label: String, value: Float, trigger: Float?, max: Float) 
 }
 
 @Composable
-private fun Game2048BoardView(board: Game2048Board) {
+private fun Game2048BoardView(
+    board: Game2048Board,
+    onSwipe: (GameAction) -> Unit
+) {
+    val latestOnSwipe by rememberUpdatedState(onSwipe)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(Color(0xFFBBADA0))
+            .pointerInput(Unit) {
+                var totalX = 0f
+                var totalY = 0f
+                var dispatched = false
+                detectDragGestures(
+                    onDragStart = {
+                        totalX = 0f
+                        totalY = 0f
+                        dispatched = false
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        if (dispatched) return@detectDragGestures
+                        totalX += dragAmount.x
+                        totalY += dragAmount.y
+                        val threshold = 40.dp.toPx()
+                        if (maxOf(abs(totalX), abs(totalY)) >= threshold) {
+                            dispatched = true
+                            val dir = if (abs(totalX) >= abs(totalY)) {
+                                if (totalX < 0f) GameAction.LEFT else GameAction.RIGHT
+                            } else {
+                                if (totalY < 0f) GameAction.UP else GameAction.DOWN
+                            }
+                            latestOnSwipe(dir)
+                        }
+                    }
+                )
+            }
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {

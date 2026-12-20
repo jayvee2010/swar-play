@@ -18,10 +18,10 @@ class HandLandmarkerEngine(
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
     private var generation = 0L
 
-    fun initialize() {
-        if (landmarker != null) return
+    fun initialize(): Boolean {
+        if (landmarker != null) return true
         val token = ++generation
-        try {
+        return try {
             val opts = HandLandmarker.HandLandmarkerOptions.builder()
                 .setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
                 .setRunningMode(RunningMode.LIVE_STREAM)
@@ -44,11 +44,20 @@ class HandLandmarkerEngine(
                     val frame = HandDetectionFrame(result.timestampMs(), hands)
                         ui.post { if (token == generation) onResult(frame) }
                 }
-                .setErrorListener { onError(it.message ?: "Hand Landmarker error") }
+                .setErrorListener { err ->
+                    val msg = err.message ?: "Hand Landmarker error"
+                    android.util.Log.e("SwarDiag", "HAND_ERR $msg")
+                    ui.post { if (token == generation) onError(msg) }
+                }
                 .build()
             landmarker = HandLandmarker.createFromOptions(context, opts)
+            android.util.Log.i("SwarDiag", "HAND_INIT_OK")
+            true
         } catch (t: Throwable) {
-            onError("Hand model init failed: ${t.message}")
+            val msg = "Hand model init failed: ${t.javaClass.simpleName}: ${t.message}"
+            android.util.Log.e("SwarDiag", msg, t)
+            ui.post { onError(msg) }
+            false
         }
     }
 
@@ -80,10 +89,10 @@ class FaceLandmarkerEngine(
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
     private var generation = 0L
 
-    fun initialize() {
-        if (landmarker != null) return
+    fun initialize(): Boolean {
+        if (landmarker != null) return true
         val token = ++generation
-        try {
+        return try {
             val opts = FaceLandmarker.FaceLandmarkerOptions.builder()
                 .setBaseOptions(BaseOptions.builder().setModelAssetPath("face_landmarker.task").build())
                 .setRunningMode(RunningMode.LIVE_STREAM)
@@ -104,11 +113,20 @@ class FaceLandmarkerEngine(
                         ui.post { if (token == generation) onResult(frame) }
                     }
                 }
-                .setErrorListener { onError(it.message ?: "Face Landmarker error") }
+                .setErrorListener { err ->
+                    val msg = err.message ?: "Face Landmarker error"
+                    android.util.Log.e("SwarDiag", "FACE_ERR $msg")
+                    ui.post { if (token == generation) onError(msg) }
+                }
                 .build()
             landmarker = FaceLandmarker.createFromOptions(context, opts)
+            android.util.Log.i("SwarDiag", "FACE_INIT_OK")
+            true
         } catch (t: Throwable) {
-            onError("Face model init failed: ${t.message}")
+            val msg = "Face model init failed: ${t.javaClass.simpleName}: ${t.message}"
+            android.util.Log.e("SwarDiag", msg, t)
+            ui.post { onError(msg) }
+            false
         }
     }
 

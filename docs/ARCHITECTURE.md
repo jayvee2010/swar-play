@@ -4,7 +4,7 @@
 
 - Accessibility Mode requires no therapy or exercise.
 - Rehabilitation prompts are opt-in; finishing the plan returns to accessible free play.
-- The player selects the game action. The AI must never decide gameplay strategy.
+- The player selects the game action. The AI must never decide gameplay strategy (except the opt-in, off-by-default on-device `Game2048Solver` auto-pick helper in built-in 2048 Hand/Head practice; Free Play remains strictly manual and the player can turn it off anytime).
 - A sensor classifier may only produce a recognition result, never call Android gesture APIs.
 - All automatic cues require thresholding, re-arm logic and explicit profile approval.
 - The bridge only sends actions to a specific approved foreground package.

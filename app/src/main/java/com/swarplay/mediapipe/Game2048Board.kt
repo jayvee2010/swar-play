@@ -38,7 +38,7 @@ data class Game2048Board(
 
     fun isGameOver(): Boolean = GameAction.entries.none { canMove(it) }
 
-    private fun applySlideOnly(action: GameAction): Pair<List<Int>, Int> {
+    internal fun applySlideOnly(action: GameAction): Pair<List<Int>, Int> {
         val grid = MutableList(size * size) { cells[it] }
         var gained = 0
 
