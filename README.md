@@ -2,9 +2,9 @@
 
 **[Download the Android test APK](https://media.githubusercontent.com/media/jayvee2010/swar-play/arjit/apk/SwarPlay-debug.apk)** · [View file on GitHub](apk/SwarPlay-debug.apk)
 
-This debug build uses Android source commit `54c7dce`. Physical device testing is pending. The five activities use local controls. Online clues require a configured build and server. The optional [Cloudflare deployment](cloudflare/README.md) and [Node service](clue-service/README.md) are alternatives. Keep provider credentials on the server.
+This debug build uses Android source commit `3e88203` (built with `SWARPLAY_CLUE_ORIGIN=https://swarplay-clues.arjit-ujjawal-btech2025.workers.dev`, currently backed by Groq `openai/gpt-oss-120b` while Reskilll credits are unavailable). It includes merged `main` (`5e095ad`, see `docs/DEVICE_VERIFICATION.md` for earlier device notes); physical device testing of this combined build is pending. The five activities use local controls and fall back offline cleanly. The optional [Cloudflare deployment](cloudflare/README.md) and [Node service](clue-service/README.md) are alternatives. Keep provider credentials on the server.
 
-APK SHA-256 · `21874e810a12f67d18bc702129cfe31a3070327bfeeaf785bcea2e25aeba764a`
+APK SHA-256 · `282a18570d4797f5619802b6aff9bb43a90ae08565bfa37bef8abe90d4fd164d`
 
 **Find my control** · [Adaptive access and five-category integration](docs/ADAPTIVE_ACCESS.md) covers local calibration, manual approval, model limits and how to add verified inputs.
 
