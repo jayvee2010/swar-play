@@ -39,6 +39,7 @@ class RopeBridge(private val service: AccessibilityService, private var setup: S
     private var active = true
     private var foreground = false
     private var window = -1
+    private val gameActivity = service.packageManager.getLaunchIntentForPackage(GAME)?.component?.className.orEmpty()
     private var busy = false
     private var profile = ""
     private lateinit var area: Rect
@@ -60,22 +61,27 @@ class RopeBridge(private val service: AccessibilityService, private var setup: S
         val version = service.packageManager.getPackageInfo(GAME,0).longVersionCode
         return "$GAME/$version/${b.flattenToString()}/$i/${service.resources.configuration.orientation}/${service.resources.displayMetrics.densityDpi}/${setup.choices.size}"
     }
-    private fun valid() = active && foreground && window >= 0 &&
+    private fun valid() = active && foreground &&
         service.getSystemService(PowerManager::class.java).isInteractive &&
         !service.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked &&
         runCatching { geometry() == profile }.getOrDefault(false)
 
     fun event(e: AccessibilityEvent) {
         if (!active || e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        android.util.Log.d("SwarRope", "Window package=${e.packageName} class=${e.className} id=${e.windowId} display=${if (Build.VERSION.SDK_INT >= 33) e.displayId else 0} foreground=$foreground")
+        // Accessibility overlays emit their own widget events; they are not app switches.
+        if (overlay?.isAttachedToWindow == true && e.packageName?.toString() == service.packageName &&
+            e.className?.toString()?.startsWith("android.widget.") == true) return
         val defaultDisplay = if (Build.VERSION.SDK_INT >= 33) e.displayId == Display.DEFAULT_DISPLAY
             else service.getSystemService(android.hardware.display.DisplayManager::class.java)
                 .displays.singleOrNull()?.displayId == Display.DEFAULT_DISPLAY
-        if (e.packageName?.toString() != GAME || e.windowId < 0 || !defaultDisplay) {
+        if (!defaultDisplay || !RopeWindowPolicy.isGame(e.packageName?.toString(),
+                e.className?.toString(), 0, gameActivity)) {
             if (foreground) stop()
             return
         }
         if (foreground) {
-            if (window != e.windowId || !valid()) stop()
+            if (!RopeWindowPolicy.sameWindow(window, e.windowId) || !valid()) stop()
             return
         }
         foreground = true
@@ -95,6 +101,7 @@ class RopeBridge(private val service: AccessibilityService, private var setup: S
     }
 
     private fun fail(message: String) {
+        android.util.Log.w("SwarRope", message)
         Toast.makeText(service,message,Toast.LENGTH_LONG).show()
         stop()
     }

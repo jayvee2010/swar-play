@@ -91,3 +91,13 @@ Serialized model initialization, frame submission and shutdown in both MediaPipe
 Before installing, ended the existing practice session through **End Session** to save its summary. Observed: one prompt, zero recognized voluntary events, one uncertain event, one manual fallback, one approved move, one completed board move, zero cancelled moves. These were observed session records, not automated gesture recognition results.
 
 A subsequent Free Play test attempt found the phone on its lock screen before the control could be tapped. No unlock code was entered or lock bypass attempted. The accessibility service remained off and the original Cut the Rope package was still absent when checked. Further device testing requires the user to unlock the phone, enable the service itself and leave SwarPlay foreground; do not use the system shortcut afterward, since it toggles the service off.
+
+## Cut the Rope setup attempt
+
+The original `com.zeptolab.ctr.ads` was subsequently installed: version 4.4.1, versionCode 3000110. The accessibility service was enabled and bound. Inspected a stationary Level 1 opening with two ropes attached to one candy. No purchase, account sign-in or consent flow was completed by the agent.
+
+Selecting **Teach and test · Left rope** opened the game but displayed no teaching overlay. Targeted logging captured the actual event: package `com.zeptolab.ctr.ads`, display `0`, window ID `-1`. Android redacts window IDs for this service, which deliberately has `canRetrieveWindowContent=false`; the adapter's unconditional rejection of negative IDs prevented setup.
+
+Added `RopeWindowPolicy` to require the exact installed game's launcher activity (`com.unity3d.player.UnityPlayerActivity`), package and default display. Known window-ID changes still stop the session; unavailable IDs use the activity identity instead. Own overlay widget events are ignored while that overlay is attached, while other apps and game dialogs are rejected. No screen-content retrieval permission was added. This does not make the adapter recognize menus or ads drawn inside the same Unity activity: explicit scene alignment remains required.
+
+The updated APK built, installed and passed **173 JVM tests**, with **zero lint errors and 87 warnings**. Two regression tests cover redacted IDs, known window changes, other apps, dialogs and displays. Before teaching could be retried, the phone was found locked. Actual path saving, Free Play dispatch, Words, Recall and actual rope cuts remain **unverified**. The original game opening has not been marked as a verified path.
