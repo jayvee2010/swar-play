@@ -101,3 +101,29 @@ Selecting **Teach and test · Left rope** opened the game but displayed no teach
 Added `RopeWindowPolicy` to require the exact installed game's launcher activity (`com.unity3d.player.UnityPlayerActivity`), package and default display. Known window-ID changes still stop the session; unavailable IDs use the activity identity instead. Own overlay widget events are ignored while that overlay is attached, while other apps and game dialogs are rejected. No screen-content retrieval permission was added. This does not make the adapter recognize menus or ads drawn inside the same Unity activity: explicit scene alignment remains required.
 
 The updated APK built, installed and passed **173 JVM tests**, with **zero lint errors and 87 warnings**. Two regression tests cover redacted IDs, known window changes, other apps, dialogs and displays. Before teaching could be retried, the phone was found locked. Actual path saving, Free Play dispatch, Words, Recall and actual rope cuts remain **unverified**. The original game opening has not been marked as a verified path.
+
+## Completed Cut the Rope handset flows
+
+Continued after the user unlocked the M21. Kept it awake temporarily while USB-powered, then restored the original setting (`0`). Important test-harness finding: stock `uiautomator dump` temporarily suppresses other accessibility services. This made SwarPlay's service disappear and reflowed the home screen during early inspection. Live rope tests were subsequently performed using screenshots and `adb shell input`, without UiAutomator. Do not use the old hierarchy-dump helper during active accessibility sessions.
+
+With the window-ID fix installed, the teaching overlay remained visible. Observed real game events identify the Unity activity with redacted window ID `-1`; own overlay events identify `android.widget.FrameLayout` or `android.widget.LinearLayout` and were ignored correctly.
+
+Verified and saved three paths in SwarPlay's own preferences:
+
+- Two-rope opening: Left rope, crossing the left vertical rope near screen y=790; observed only that rope break.
+- Same two-rope opening: Right rope, crossing its curved upper section near y=790; observed only that rope break, leaving the candy suspended from the left rope.
+- Single-rope tutorial: Only rope; observed the rope break, candy reach the character, and the game display **Great!**.
+
+Game resets and retries were performed through its own controls. The modern game has a limited candy/cut allowance and may return to the single-rope tutorial after failure; the two layouts must not be confused. Out-of-candies dialogs were dismissed without buying anything, watching ads or spending coins. No game data was cleared or edited. Saved paths are scene-specific even though storage keys currently identify display geometry, game version and one/two-rope mode rather than a level ID. A matching layout must be checked before every arm.
+
+| Full flow | Handset result |
+| --- | --- |
+| Free Play | Armed matching two-rope scene, selected Right rope, separately confirmed; only right rope visibly broke; returned to scene check. Local record: `CUT_RIGHT / Free Play / NONE / Android completed`. |
+| Words, manual route | On single-rope tutorial, selected Only rope, saw the scissors prompt, used **I tried it**, observed **Self-reported attempt** and a separate confirmation while rope remained intact. Confirmed once; rope broke and game showed **Great!**. Local record: `CUT_ONLY / WORD / SELF_REPORTED / Android completed`. This is not a microphone-recognition result. |
+| Picture recall | On paired scene selected Right rope. Wrong Apple answer showed **Different picture. Right rope is still ready.**, both ropes intact. Reviewed legend, answered Sun, observed **Picture matched** and separate confirmation, then confirmed. Only right rope broke; returned to Free Play. Record: `CUT_RIGHT / RECALL / RECALLED / hints=1 / mismatch=true / Android completed`. |
+| Interruption | A system volume popup interrupted an earlier path-save attempt; no right path was stored, so it was retested and explicitly saved. A Samsung edge-panel popup interrupted an earlier Words turn; its pending `WORD / SELF_REPORTED` record ended as `INTERRUPTED`. Retried successfully afterward. |
+| Crash check | Android crash buffer empty after the completed flows. This is bounded smoke-test evidence, not a long-run stability or latency benchmark. |
+
+The ordinary touch/manual-confirmation Cut the Rope flow is now set up and physically verified for Free Play, Words and paired Recall. Personal microphone enrollment/matching, scan timing/held switches, rotation, screen-lock stress and other levels remain separate uncompleted checks. No new sensor-access claim is implied.
+
+Screenshots and targeted Logcat evidence from this session remain under `/tmp/swarplay-tools/device` and the temporary build folder. Key captures: `left-test-result.png`, `right-retest.png`, `freeplay-cut-result.png`, `single-words-confirm.png`, `words-cut-success.png`, `recall-wrong-answer.png`, `recall-correct-confirm.png`, `recall-cut-result.png`.
