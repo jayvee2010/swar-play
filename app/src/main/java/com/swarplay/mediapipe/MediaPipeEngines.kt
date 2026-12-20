@@ -15,9 +15,12 @@ class HandLandmarkerEngine(
 ) {
     private var landmarker: HandLandmarker? = null
     private var lastTs = 0L
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    private var generation = 0L
 
     fun initialize() {
         if (landmarker != null) return
+        val token = ++generation
         try {
             val opts = HandLandmarker.HandLandmarkerOptions.builder()
                 .setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
@@ -38,7 +41,8 @@ class HandLandmarkerEngine(
                         val worldPts = result.worldLandmarks().getOrNull(i)?.map { LandmarkPoint(it.x(), it.y(), it.z()) } ?: emptyList()
                         SingleHandData(side, cat?.score() ?: 0f, imgPts, worldPts)
                     }
-                    onResult(HandDetectionFrame(System.currentTimeMillis(), hands))
+                    val frame = HandDetectionFrame(result.timestampMs(), hands)
+                        ui.post { if (token == generation) onResult(frame) }
                 }
                 .setErrorListener { onError(it.message ?: "Hand Landmarker error") }
                 .build()
@@ -60,6 +64,7 @@ class HandLandmarkerEngine(
     }
 
     fun close() {
+        generation++
         runCatching { landmarker?.close() }
         landmarker = null
     }
@@ -72,9 +77,12 @@ class FaceLandmarkerEngine(
 ) {
     private var landmarker: FaceLandmarker? = null
     private var lastTs = 0L
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    private var generation = 0L
 
     fun initialize() {
         if (landmarker != null) return
+        val token = ++generation
         try {
             val opts = FaceLandmarker.FaceLandmarkerOptions.builder()
                 .setBaseOptions(BaseOptions.builder().setModelAssetPath("face_landmarker.task").build())
@@ -87,11 +95,13 @@ class FaceLandmarkerEngine(
                 .setResultListener { result, _ ->
                     val faces = result.faceLandmarks()
                     if (faces.isEmpty()) {
-                        onResult(FaceDetectionFrame(System.currentTimeMillis(), 0))
+                        val frame = FaceDetectionFrame(result.timestampMs(), 0)
+                        ui.post { if (token == generation) onResult(frame) }
                     } else {
                         val pts = faces[0].map { LandmarkPoint(it.x(), it.y(), it.z()) }
                         val mat = result.facialTransformationMatrixes()?.orElse(null)?.firstOrNull()
-                        onResult(FaceDetectionFrame(System.currentTimeMillis(), faces.size, mat, pts, 1f))
+                        val frame = FaceDetectionFrame(result.timestampMs(), faces.size, mat, pts, 1f)
+                        ui.post { if (token == generation) onResult(frame) }
                     }
                 }
                 .setErrorListener { onError(it.message ?: "Face Landmarker error") }
@@ -114,6 +124,7 @@ class FaceLandmarkerEngine(
     }
 
     fun close() {
+        generation++
         runCatching { landmarker?.close() }
         landmarker = null
     }

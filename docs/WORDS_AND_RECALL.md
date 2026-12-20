@@ -1,6 +1,6 @@
 # Words and picture recall
 
-Open **Words & picture recall** on the home screen. Each launch starts a new fictional one-prompt plan or Free Play. These fixtures do not represent a prescription. Built-in English and Hindi clues work offline. No paid API is configured.
+Open **Words** or **Picture recall** on the home screen. Each launch starts a new fictional one-prompt plan or Free Play. These fixtures do not represent a prescription. Built-in English and Hindi clues work offline. No paid API is configured.
 
 ## Try it without game input
 
@@ -23,6 +23,6 @@ Use JDK 17, SDK 35 and Gradle 8.9. Run `gradle testDebugUnitTest assembleDebug`.
 
 * Keep one app and one SwarAccessibilityService. The directional adapter and RopeBridge are mutually exclusive. Preserve beginRopes, event forwarding and shutdown hooks when resolving changes to the shared service. Do not map CUT_LEFT to a leftward swipe.
 * PracticeTurn accepts opaque choice IDs and emits the original ID once. The UI owns timers and switch edges. The adapter owns the profile, foreground checks and dispatch. A session has a single sample allowance. A fresh arm never restores it. An interrupted launch never automatically resumes. Local storage keeps the last sample and last free event only. A pending record after process death is treated as interrupted or unknown.
-* The partner scanner can feed PracticePanel.switchEdge after routing an approved input. Use only one scan clock. Head, hum and hardware switches from the other branch are not connected yet. Preserve the existing directional SessionController until it and the partner scanner accept opaque action IDs. The rope sample uses a separate turn controller and local log meanwhile.
+* The integrated app shares the approved pace across the board and rope panels. Additional sources can feed PracticePanel.switchEdge after routing an approved input. Use only one scan clock. Head, hum and hardware switches from the other branch are not connected yet. Preserve the existing directional SessionController until it and the partner scanner accept opaque action IDs. The rope sample uses a separate turn controller and local log meanwhile.
 * PersonalWord uses MFCC features and dynamic time warping. Its threshold comes from voluntary examples. It cannot verify pronunciation. Nothing in this flow chooses an action from speech or changes plan limits. The baseline MappingRecommender still ranks illustrative capabilities. Benchmark personal controls using held-out activations, resting false events and reported effort before recommending one.
 * Pending device evidence includes foreground transitions, overlay placement, real speech accuracy, thermal behaviour and actual cuts. Unit tests with synthetic signals do not establish these results.

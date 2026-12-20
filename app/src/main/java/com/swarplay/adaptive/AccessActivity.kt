@@ -195,7 +195,7 @@ class AccessActivity : ComponentActivity() {
                 review(setting.copy(intervalMs = minOf(5000,setting.intervalMs+500)))
             }
         }
-        text("Applies next time you open Words, picture recall or rope Free Play. Direct touch remains available. No practice limits will change.")
+        text("Applies to all four practice activities and Free Play. Advanced switch settings can use a separate input. Direct touch remains available. No practice limits will change.")
         button("Use this control") {
             if (store.approve(setting,routes)) dashboard("Saved for your next session.")
             else dashboard("Please test this control again.")

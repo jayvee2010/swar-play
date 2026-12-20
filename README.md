@@ -11,60 +11,37 @@ SwarPlay is a smartphone-native adaptive gaming prototype built around **two ind
 
 > A person never needs to complete rehabilitation exercises to earn the ability to play.
 
-## Feature 5 — One-switch accessibility (new development)
+## Five activities, one Android app
 
-The dedicated [single-switch implementation guide](docs/SINGLE_SWITCH_FREE_PLAY.md) documents the reusable scanner, input-source contract, safety/stop behaviour, integration instructions for teammates and physical-device tests. Its source is being developed on [PR #3](https://github.com/jayvee2010/swar-play/pull/3); features in that PR have not been merged into the upstream branches.
+The local branch **feat/speech-and-recall** integrates main (4bb6804), ganesh-works (aee215a) and feat/accessible-head-switch-calibration (396f6df). Treat the earlier BUILD_STATUS and branch-specific guides as historical where they differ from this page.
 
-The scanner supports directional selection with one repeating input, options, Pause/Resume, STOP, practice fallback, end-practice, adjustable speed, optional confirmation and persisted access settings. A large on-screen switch is always available; optional head/hum events work only in the built-in demo. This is not yet validated on an external game or a physical assistive switch.
+| Home choice | Where to try it | Input |
+| --- | --- | --- |
+| Hand movement | Built-in 2048 | Calibrated MediaPipe hand opening or manual fallback |
+| Head movement | Built-in 2048 | Calibrated head turn or manual fallback |
+| Words | Preview or a verified rope | Personal acoustic examples, bilingual hints or self-report |
+| Picture recall | Preview or a verified rope | Apple and Sun, plus a single-object task |
+| Free Play | Built-in 2048, taught rope paths or advanced overlays | Direct touch or single-switch scanning |
 
-## Current development status
+Start with **Find my control**. Rate a short test and approve the control. The [adaptive access profile](docs/ADAPTIVE_ACCESS.md) supplies touch or scan timing to all five routes. Free Play → Choose a game → Play 2048 works without camera, accessibility permission, a network connection or a practice plan. Switch settings, games & history opens the additional directional test board and external game presets. Use **Use my personal control** there to import the approved setting while preserving overlay order and confirmation preferences. The head and hum access switches are experimental in that test board.
 
-**Read [BUILD_STATUS.md](BUILD_STATUS.md) for the full, audited feature-by-feature implementation status, build evidence, limitations and remaining work (18 December 2026).** The status file is authoritative when older project notes disagree.
+### Build and verify
 
-| Capability | Current level |
-| --- | --- |
-| Android app (Kotlin/Jetpack Compose), two modes | Implemented prototype |
-| User-enabled AccessibilityService + floating manual game controls | Implemented; third-party game compatibility unverified |
-| Built-in interactive 2048-style diagnostic board | Implemented test harness (not a full game) |
-| On-device camera head-turn controls and microphone humming/tone detection | Experimental; **built-in test game only** |
-| Hand-opening recognition and prescribed-word speech recognition | **Not implemented** |
-| Timed direction-recall cognitive exercise | Interactive prototype |
-| Practice rules: limits, skip, pause, rest and accessible free play | Implemented |
-| Personal capability matching | Illustrative recommendation UI and calibration utilities; **not a working automatic assessment/mapping pipeline** |
-| Completed/failed Android gesture callback tracking | Implemented; does not establish game receipt |
-| Local session history, JSON export and saved rehab settings | Implemented on `ganesh-works` |
-| Explicit optional upload + Node.js backend/API/dashboard | Implemented prototype; **not production secure** |
-| Android and backend CI tests | Passing on the combined development branch |
-| Verified external-game rehabilitation with camera/microphone AI | **Not implemented or device-verified** |
+Use JDK 17, Gradle 8.9 and Android SDK 35. Set ANDROID_HOME or use local.properties, then run:
 
-## Branches and pull requests
+~~~sh
+gradle testDebugUnitTest assembleDebug
+~~~
 
-- **`main`** contains the merged Android foundation (**PR #1 — merged**) and session history / backend / dashboard work (**PR #2 — merged**).
-- **`ganesh-works`** is fast-forwarded to `main` and adds the on-device **MediaPipe Hand Landmarker** and **Face Landmarker** modules (`com.swarplay.mediapipe`, `MediaPipeLabActivity`), bundled `.task` models, unit tests, and CI trigger updates. See [docs/HAND_MOVEMENT.md](docs/HAND_MOVEMENT.md) and [docs/HEAD_MOVEMENT.md](docs/HEAD_MOVEMENT.md).
-- Open draft PRs #3 (`feat/universal-single-switch-free-play`) and #4 (`feat/accessible-head-switch-calibration`) remain separate and unmodified.
+The test APK is under app/build/outputs/apk/debug/app-debug.apk. The merged build passed 163 local JVM tests. No live sensor, actual game cut, phone latency or clinical result is implied. Verify the handset using [the movement guide](docs/HAND_MOVEMENT.md), [head guide](docs/HEAD_MOVEMENT.md), [rope guide](docs/WORDS_AND_RECALL.md) and [switch checklist](docs/SINGLE_SWITCH_FREE_PLAY.md). The external game itself is installed separately. Android 11+ is required for teaching actual rope paths.
 
-To inspect the **latest combined source**, check out `ganesh-works`:
+### Ownership and integration boundaries
 
-```bash
-git clone --branch ganesh-works https://github.com/jayvee2010/swar-play.git
-cd swar-play
-```
+PlayerHome routes to the five activities. AccessStore and ControlPlan own the approved input and scan timing. SessionController handles board and directional sessions. PracticeTurn handles one-use scene tokens and opaque rope actions. A single SwarAccessibilityService owns external gestures, with exclusive rope and direction modes. The built-in 2048 board accepts local actions without injecting Android gestures. A selection cannot increase a practice limit. Camera inference stops in Free Play.
 
-## Build and test Android
+### Optional model gateway
 
-Open the project in Android Studio using **JDK 17**, Android SDK 35, and Gradle 8.9+. The app targets Android API 26+.
-
-```bash
-gradle :app:assembleDebug :app:testDebugUnitTest
-```
-
-For easier installation, open a **green GitHub Actions Android build on `ganesh-works`**, download the `swarplay-debug-apk` artifact, extract `app-debug.apk`, and install it on a physical Android phone.
-
-**Start with the built-in test game:** enable **SwarPlay accessible game controls** under Android Accessibility Settings, return to the app, choose Accessibility Mode and tap **PLAY BUILT-IN TEST GAME**. Select a direction on the floating overlay, then select **Move / confirm**. A visible received-gesture counter helps troubleshoot actual swipe delivery. In the demo only, opt into the microphone/head-turn sensor tests with the corresponding buttons and Android permission prompts.
-
-For rehabilitation, choose **Practise Through Play**, select **Memory / recall** or **Hand opening (manual)** and configure practice limits. The recall task is interactive; the hand-opening confirmation remains a **manual simulation**.
-
-See [docs/TESTING.md](docs/TESTING.md) for the device checklist. No handset-level performance or sensor-accuracy results have been established by CI.
+No paid model is required or contacted by this APK. Plan a separate authenticated server endpoint for generic bilingual clue packs only after Reskilll confirms the base URL, permitted models, retention terms and prices. Keep credentials in server secrets. Send preset catalogue IDs only. Validate returned IDs, languages, length and answer leakage, then require human approval before offline caching. No raw audio, images, player profiles or gameplay commands belong in that request. Reserve estimated costs before sending and stop at the internal $20 cap. Preserve the remaining $30. Keep bundled clues available on every failure. A future local text model can produce the same draft format.
 
 ## Local session records and backend (optional)
 

@@ -23,6 +23,9 @@ class AccessStore(context: Context) {
         AccessSetting(route,snapshot["interval"] as Long)
     }.getOrNull()
 
+    fun plan(activity: ActivityKind): ControlPlan = ControlPlan(activity,
+        approved(touchRoutes,activity.task) ?: AccessSetting(Route.DIRECT,0))
+
     fun approve(setting: AccessSetting, available: Set<Route>): Boolean {
         val suggested = AccessLearner.estimate(setting.route,history().getValue(setting.route))?.suggested
             ?: return false

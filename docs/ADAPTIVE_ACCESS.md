@@ -1,6 +1,6 @@
 # Find my control
 
-Open **Find my control** from home or Words & picture recall. This screen stops any active overlay. Choose direct touch or one-button scan. Each optional test uses three labelled trials. Rate the effort to save the test, review the suggested setting, then apply it explicitly. Opening a new rope session loads the approved setting. The existing direction board keeps its own controls.
+Open **Find my control** from home or Words & picture recall. This screen stops any active overlay. Choose direct touch or one-button scan. Each optional test uses three labelled trials. Rate the effort to save the test, review the suggested setting, then apply it explicitly. All five home activities load the approved setting. The advanced directional overlay can import it explicitly.
 
 The one-button test measures response to the highlighted star. Press freezes the choice and release commits once. Direct touch measures a response to a randomly named button. Pressing before the cue or within 100 ms counts as early. A wrong target is an unintended selection. A five-second timeout is a miss. Incomplete tests are discarded. No clinical meaning is attached to these timings.
 
@@ -24,7 +24,7 @@ Keep one access profile, one running scan clock and one owner of gesture dispatc
 | Recall | Route switch edges to picture choices. Keep the pending game action fixed. |
 | Free Play | Pass no practice task. Keep direct touch available as backup. |
 
-For the partner scanner, translate DIRECT to scanning disabled and TOUCH to SwitchSource.TOUCH. Other Route names match their corresponding SwitchSource. Map intervalMs to intervalMillis only for scanning. Preserve the player's direction order and confirmation settings. Supply available routes after checking permissions, detector reliability and cross-trigger tests. Pass the actual task to recommend and approved. If the approved route is unavailable or conflicts, pause and ask the player to choose. Never silently substitute a sensor. The current build exposes only direct touch and the touch scan. The partner detector adapters still need integration.
+For the partner scanner, translate DIRECT to scanning disabled and TOUCH to SwitchSource.TOUCH. Other Route names match their corresponding SwitchSource. Map intervalMs to intervalMillis only for scanning. Preserve the player's direction order and confirmation settings. Supply available routes after checking permissions, detector reliability and cross-trigger tests. Pass the actual task to recommend and approved. If the approved route is unavailable or conflicts, pause and ask the player to choose. Never silently substitute a sensor. The current build exposes only direct touch and the touch scan. MediaPipe movement detectors confirm practice cues separately. The advanced demo supports head and hum selection after setup. They are excluded from automatic recommendations until measured independently.
 
 ## Handset checks
 

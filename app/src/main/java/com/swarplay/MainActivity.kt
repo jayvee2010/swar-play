@@ -31,7 +31,13 @@ import com.swarplay.access.SingleSwitchSettingsStore
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { HomeScreen() } }
+        setContent { MaterialTheme { PlayerHome { HomeScreen() } } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Returning from a game must never leave its controls above a different screen.
+        SwarAccessibilityService.active?.stopControls()
     }
 
     @Composable
@@ -51,6 +57,8 @@ class MainActivity : ComponentActivity() {
         var backendText by remember { mutableStateOf("No upload attempted.") }
         val switchSettingsStore = remember { SingleSwitchSettingsStore(this@MainActivity) }
         val savedSwitchSettings = remember { switchSettingsStore.load() }
+        val player = remember { com.swarplay.adaptive.AccessStore(this@MainActivity) }
+        val imported = remember { player.plan(com.swarplay.adaptive.ActivityKind.FREE).forOverlay(savedSwitchSettings) }
         var useSingleSwitch by remember { mutableStateOf(savedSwitchSettings.enabled) }
         var scanInterval by remember { mutableFloatStateOf(savedSwitchSettings.intervalMillis.toFloat()) }
         var scanConfirmation by remember { mutableStateOf(savedSwitchSettings.confirmation) }
@@ -76,21 +84,19 @@ class MainActivity : ComponentActivity() {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("SwarPlay", style = MaterialTheme.typography.headlineLarge)
-            Text("One engine. Two purposes.")
-            Text("Accessibility is always available. Rehabilitation is optional.")
-            Button(onClick = {
-                startActivity(Intent(this@MainActivity, com.swarplay.practice.PracticeActivity::class.java))
-            }) { Text("Words & picture recall · Cut the Rope") }
-            HorizontalDivider()
-            Text("1 · Choose your experience", style = MaterialTheme.typography.titleMedium)
+            Text("1 · Overlay mode", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { mode = PlayMode.ACCESSIBILITY }) { Text("Play Your Way") }
                 OutlinedButton(onClick = { mode = PlayMode.REHABILITATION }) { Text("Practise Through Play") }
             }
             Text("Current mode: ${mode.name}")
             Text("2 · Personal controls", style = MaterialTheme.typography.titleMedium)
-            Text("Test touch or scanning without sending game input. Review the suggested control before applying it.")
+            Text("Overlay settings are separate. Import your approved pace or choose a compatible input below.")
+            OutlinedButton(onClick = {
+                useSingleSwitch = imported.enabled
+                scanInterval = imported.intervalMillis.toFloat()
+                chosenSource = imported.source
+            }) { Text("Use my personal control") }
             HorizontalDivider()
             Text("Single-switch Free Play", style = MaterialTheme.typography.titleMedium)
             Text("One comfortable input can select all four directions, practice fallbacks, pause and stop. Accessible play never requires an exercise.")
@@ -102,9 +108,9 @@ class MainActivity : ComponentActivity() {
                 Text("Scanning interval: ${scanInterval.toInt()} ms per choice")
                 Slider(
                     value = scanInterval,
-                    onValueChange = { scanInterval = ((it / 200).toInt() * 200).coerceIn(600, 3000).toFloat() },
-                    valueRange = 600f..3000f,
-                    steps = 11
+                    onValueChange = { scanInterval = ((it / 100).toInt() * 100).coerceIn(600, 5000).toFloat() },
+                    valueRange = 600f..5000f,
+                    steps = 43
                 )
                 Row {
                     Checkbox(checked = scanConfirmation, onCheckedChange = { scanConfirmation = it })
@@ -115,7 +121,7 @@ class MainActivity : ComponentActivity() {
                         Text("Input: ${chosenSource.name.replace('_',' ')}")
                     }
                     DropdownMenu(expanded = showSources, onDismissRequest = { showSources = false }) {
-                        SwitchSource.entries.forEach { source ->
+                        listOf(SwitchSource.TOUCH, SwitchSource.EXTERNAL_SWITCH, SwitchSource.HEAD, SwitchSource.HUM).forEach { source ->
                             DropdownMenuItem(
                                 text = { Text(source.name.replace('_',' ')) },
                                 onClick = {
@@ -145,9 +151,7 @@ class MainActivity : ComponentActivity() {
                 Text("Touch is always an emergency backup. Head and humming inputs only connect in the built-in test game after explicit permission. Eyebrow, hand, external-switch and custom detectors have integration hooks but still need testing.")
             }
             HorizontalDivider()
-            Button(onClick = {
-                startActivity(Intent(this@MainActivity, com.swarplay.adaptive.AccessActivity::class.java))
-            }) { Text("Find my control") }
+
             HorizontalDivider()
             if (mode == PlayMode.REHABILITATION) {
                 Text("Choose practice task (demonstration only)", style = MaterialTheme.typography.titleMedium)
@@ -155,7 +159,7 @@ class MainActivity : ComponentActivity() {
                     Button(onClick = { practiceExercise = Cue.RECALL }) { Text("Memory / recall") }
                     OutlinedButton(onClick = { practiceExercise = Cue.HAND_OPEN }) { Text("Hand opening (manual)") }
                 }
-                Text("Selected: ${practiceExercise.name}. Memory recall is interactive; hand opening is not yet linked to camera AI.")
+                Text("Selected: ${practiceExercise.name}. This overlay uses manual hand confirmation. Choose Hand movement on Home for camera practice.")
             }
             Text("3 · Test controls on a visible game", style = MaterialTheme.typography.titleMedium)
             Text("Start the built-in test board to verify the overlay sends swipes. No other game needed.")
@@ -188,31 +192,10 @@ class MainActivity : ComponentActivity() {
                     message = "Test board launched. Use overlay arrows then Move/confirm."
                 }
             }) { Text("PLAY BUILT-IN TEST GAME") }
-            Button(
-                onClick = {
-                    startActivity(
-                        com.swarplay.mediapipe.SwarPlayPracticeActivity.createIntent(
-                            this@MainActivity,
-                            com.swarplay.mediapipe.SwarPlayPracticeActivity.MODULE_HAND
-                        )
-                    )
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Play 2048 · Hand Movement (MediaPipe)") }
-            Button(
-                onClick = {
-                    startActivity(
-                        com.swarplay.mediapipe.SwarPlayPracticeActivity.createIntent(
-                            this@MainActivity,
-                            com.swarplay.mediapipe.SwarPlayPracticeActivity.MODULE_HEAD
-                        )
-                    )
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Play 2048 · Head Movement (MediaPipe)") }
+
             HorizontalDivider()
             Text("4 · External game (multi-game adapter)", style = MaterialTheme.typography.titleMedium)
-            Text("Pick a tested preset or enter any swipe-based Android game package ID.")
+            Text("Choose an experimental preset or enter a swipe-based game package. Verify each game first.")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     onClick = {
@@ -298,6 +281,8 @@ class MainActivity : ComponentActivity() {
                     service == null -> "Enable the SwarPlay Accessibility Service first."
                     packageName == applicationContext.packageName -> "Choose a separate game."
                     packageName == com.swarplay.practice.GAME -> "Use Words & picture recall to teach a rope path first."
+                    useSingleSwitch && chosenSource !in listOf(SwitchSource.TOUCH, SwitchSource.EXTERNAL_SWITCH) ->
+                        "External games support touch and external switch only."
                     launch == null -> "Could not find a launchable installed game package."
                     mode == PlayMode.REHABILITATION && (limit == null || limit !in RehabPlanJson.PROMPT_LIMIT_RANGE) ->
                         "Choose a prompt limit between 1 and 100."
@@ -447,7 +432,7 @@ class MainActivity : ComponentActivity() {
             Text("MVP status", style = MaterialTheme.typography.titleMedium)
             Text("Working foundation: manual overlay → session policy → Android gestures.")
             Text("Head and hum controls here use the demo game. Open Words & picture recall for a personal sound preview and separate game calibration.")
-            Text("Privacy: microphone only runs after permission and Enable sound in the test board. Raw audio is not saved.")
+            Text("Sound input needs permission. Voice examples stay in memory.")
         }
     }
 

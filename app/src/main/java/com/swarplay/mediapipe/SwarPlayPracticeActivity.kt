@@ -1,5 +1,9 @@
 package com.swarplay.mediapipe
 
+import com.swarplay.access.BoardSwitch
+import com.swarplay.access.BoardChoice
+import com.swarplay.adaptive.ActivityKind
+import com.swarplay.adaptive.AccessStore
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -120,7 +124,10 @@ private fun SwarPlayPracticeRoot(
 
     var module by remember { mutableStateOf(initialModule) }
     val isHand = module == SwarPlayPracticeActivity.MODULE_HAND
-    var step by remember { mutableStateOf(PracticeScreenStep.INTRO) }
+    val freeOnly = initialModule == ActivityKind.FREE.name
+    val controls = remember(module) { AccessStore(context).plan(ActivityKind.valueOf(module)) }
+    var manual by remember { mutableStateOf(freeOnly) }
+    var step by remember { mutableStateOf(if (freeOnly) PracticeScreenStep.PLAY else PracticeScreenStep.INTRO) }
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -130,7 +137,9 @@ private fun SwarPlayPracticeRoot(
     }
 
     // Session & game state
-    val session = remember { SessionController() }
+    val session = remember { SessionController().apply {
+        if (freeOnly) { start(PlayMode.ACCESSIBILITY); endPractice() }
+    } }
     var sessionTick by remember { mutableIntStateOf(0) } // bumps UI on SessionController mutations
     var sessionSaved by remember { mutableStateOf(false) }
     var promptLimit by remember { mutableIntStateOf(savedPlan.promptLimit.coerceIn(1, 20)) }
@@ -139,7 +148,7 @@ private fun SwarPlayPracticeRoot(
     var restRemainingSec by remember { mutableIntStateOf(0) }
 
     var board by remember { mutableStateOf(Game2048Board()) }
-    var statusMessage by remember { mutableStateOf("On-device camera only. Zero video or photos stored.") }
+    var statusMessage by remember { mutableStateOf(if (freeOnly) "Choose a direction to slide tiles." else "Camera processing stays on this phone.") }
     var cameraRunning by remember { mutableStateOf(false) }
     var summarySnapshot by remember { mutableStateOf<SessionSummary?>(null) }
 
@@ -190,7 +199,7 @@ private fun SwarPlayPracticeRoot(
             statusMessage = if (fromFallback) {
                 "Manual fallback confirmed — moved ${action.name}."
             } else {
-                "Movement recognised — moved ${action.name}!"
+                "Moved ${action.name}!"
             }
         } else {
             session.reportGestureCancelled()
@@ -200,7 +209,7 @@ private fun SwarPlayPracticeRoot(
     }
 
     fun onVerifiedMovementDetected(detail: String) {
-        if (step != PracticeScreenStep.PLAY) return
+        if (step != PracticeScreenStep.PLAY || !lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
         if (session.state != SessionController.State.AWAITING_CUE) return
         val confirmed = session.confirm(RecognitionStatus.DETECTED) ?: return
         executeMoveOnBoard(confirmed, fromFallback = false)
@@ -210,6 +219,10 @@ private fun SwarPlayPracticeRoot(
         sessionTick++
     }
 
+    var armedAt by remember { mutableLongStateOf(Long.MAX_VALUE) }
+    var neutralSeen by remember { mutableStateOf(false) }
+    var uncertaintyRecorded by remember { mutableStateOf(false) }
+
     val handEngine = remember {
         HandLandmarkerEngine(
             context = context,
@@ -217,6 +230,12 @@ private fun SwarPlayPracticeRoot(
                 handFrame = frame
                 val f = handAnalyzer.analyze(frame, selectedHand)
                 handFeatures = f
+                if (session.state != SessionController.State.AWAITING_CUE || frame.timestampMs <= armedAt) return@HandLandmarkerEngine
+                if (!neutralSeen && handProfile.autoConfirmEnabled) {
+                    neutralSeen = f.handPresence && f.trackingState !in setOf(TrackingState.UNCERTAIN,TrackingState.UNAVAILABLE) &&
+                        f.opennessSignal <= handProfile.releaseThreshold
+                    return@HandLandmarkerEngine
+                }
                 val ev = handDetector.process(f)
                 when (ev) {
                     is DetectorEvent.MovementDetected -> {
@@ -224,7 +243,8 @@ private fun SwarPlayPracticeRoot(
                     }
                     is DetectorEvent.Uncertain -> {
                         if (session.state == SessionController.State.AWAITING_CUE) {
-                            session.confirm(RecognitionStatus.UNCERTAIN)
+                            if (!uncertaintyRecorded) session.confirm(RecognitionStatus.UNCERTAIN)
+                            uncertaintyRecorded = true
                             statusMessage = ev.reason
                             sessionTick++
                         }
@@ -253,6 +273,13 @@ private fun SwarPlayPracticeRoot(
                     rightThresholdRelDeg = headProfile.rightTriggerRelDeg
                 )
                 headFeatures = f
+                if (session.state != SessionController.State.AWAITING_CUE || frame.timestampMs <= armedAt) return@FaceLandmarkerEngine
+                val release = headProfile.releaseFor(headCueSide)
+                if (!neutralSeen && release != null) {
+                    neutralSeen = f.facePresence && f.faceCount == 1 &&
+                        MediaPipeCalibrationMath.isReleased(f.relativeYawDeg, release, headProfile.isIncreasingFor(headCueSide))
+                    return@FaceLandmarkerEngine
+                }
                 val ev = headDetector.process(f)
                 when (ev) {
                     is DetectorEvent.MovementDetected -> {
@@ -260,7 +287,8 @@ private fun SwarPlayPracticeRoot(
                     }
                     is DetectorEvent.Uncertain -> {
                         if (session.state == SessionController.State.AWAITING_CUE) {
-                            session.confirm(RecognitionStatus.UNCERTAIN)
+                            if (!uncertaintyRecorded) session.confirm(RecognitionStatus.UNCERTAIN)
+                            uncertaintyRecorded = true
                             statusMessage = ev.reason
                             sessionTick++
                         }
@@ -277,7 +305,9 @@ private fun SwarPlayPracticeRoot(
         )
     }
 
+    val cameraGeneration = remember { java.util.concurrent.atomic.AtomicLong() }
     fun stopCamera() {
+        cameraGeneration.incrementAndGet()
         handDetector.disarm()
         headDetector.stop()
         runCatching { cameraProvider?.unbindAll() }
@@ -291,6 +321,7 @@ private fun SwarPlayPracticeRoot(
 
     fun startCamera() {
         stopCamera()
+        val generation = cameraGeneration.get()
         val pv = previewViewRef ?: return
         if (isHand) {
             handDetector.updateProfile(handProfile)
@@ -304,6 +335,7 @@ private fun SwarPlayPracticeRoot(
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
             try {
+                if (cameraGeneration.get() != generation) return@addListener
                 val p = future.get()
                 cameraProvider = p
                 p.unbindAll()
@@ -351,6 +383,7 @@ private fun SwarPlayPracticeRoot(
         if (granted) {
             step = PracticeScreenStep.CALIBRATE
         } else {
+            manual = true
             statusMessage = "Camera permission denied. You can still play using manual confirmation or Free Play."
             step = PracticeScreenStep.PLAY
             val plan = RehabPlan(if (isHand) Cue.HAND_OPEN else Cue.HEAD_RIGHT, promptLimit, restEvery, restSeconds)
@@ -366,7 +399,7 @@ private fun SwarPlayPracticeRoot(
             val until = session.restUntilMillis ?: break
             val rem = ((until - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(0)
             restRemainingSec = rem
-            if (rem <= 0) {
+            if (System.currentTimeMillis() >= until) {
                 session.updateRest()
                 sessionTick++
                 break
@@ -376,8 +409,11 @@ private fun SwarPlayPracticeRoot(
     }
 
     // Auto-start camera when entering CALIBRATE or PLAY with permission
-    LaunchedEffect(step, hasCameraPermission, module, mirrorPreview) {
-        if (hasCameraPermission && (step == PracticeScreenStep.CALIBRATE || step == PracticeScreenStep.PLAY)) {
+    val currentState = remember(sessionTick) { session.state }
+    val useCamera = !manual && hasCameraPermission && (step == PracticeScreenStep.CALIBRATE ||
+        (step == PracticeScreenStep.PLAY && currentState in setOf(SessionController.State.READY,SessionController.State.AWAITING_CUE)))
+    LaunchedEffect(step, useCamera, module, mirrorPreview) {
+        if (useCamera) {
             delay(150L)
             startCamera()
         } else {
@@ -385,19 +421,30 @@ private fun SwarPlayPracticeRoot(
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { stopCamera() }
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && step == PracticeScreenStep.PLAY) {
+                session.pause()
+                stopCamera()
+                sessionTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            stopCamera()
+        }
     }
 
-    // Read session state reactive to sessionTick
-    val currentState = remember(sessionTick) { session.state }
+
     val pendingAction = remember(sessionTick) { session.pendingAction }
     val promptsUsed = remember(sessionTick) { session.promptsUsed }
 
     fun startPracticeSessionNow() {
         val cue = if (isHand) Cue.HAND_OPEN else if (headCueSide == HeadCueSide.LEFT) Cue.HEAD_LEFT else Cue.HEAD_RIGHT
         val plan = RehabPlan(cue, promptLimit, restEvery, restSeconds)
-        session.start(PlayMode.REHABILITATION, plan)
+        if (freeOnly) { session.start(PlayMode.ACCESSIBILITY); session.endPractice() }
+        else session.start(PlayMode.REHABILITATION, plan)
         sessionSaved = false
         board = Game2048Board(cells = Game2048Board.deterministicDemoBoard())
         statusMessage = "Choose your next game direction on the controls below."
@@ -405,9 +452,31 @@ private fun SwarPlayPracticeRoot(
         sessionTick++
     }
 
+    fun chooseDirection(dir: GameAction) {
+        if (!session.choose(dir)) return
+        if (session.state == SessionController.State.FREE_PLAY) {
+            session.accessibleMove()?.let { executeMoveOnBoard(it, false) }
+        } else if (session.state == SessionController.State.AWAITING_CUE) {
+            armedAt = System.currentTimeMillis()
+            neutralSeen = false
+            uncertaintyRecorded = false
+            if (useCamera && isHand) {
+                handDetector.updateProfile(handProfile)
+                handDetector.arm()
+            } else if (useCamera) {
+                headDetector.updateProfile(headProfile)
+                headDetector.presentCue(headCueSide)
+            }
+            statusMessage = if (useCamera) "Start at rest, then use your cue or Play this move."
+                else "Manual mode · choose Play this move to continue."
+        }
+        sessionTick++
+    }
+
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .weight(1f)
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
@@ -421,12 +490,12 @@ private fun SwarPlayPracticeRoot(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (isHand) "Hand Movement · 2048" else "Head Movement · 2048",
+                    if (freeOnly) "Free Play · 2048" else if (isHand) "Hand Movement · 2048" else "Head Movement · 2048",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "The player picks the move. Camera confirms only.",
+                    controls.label,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -498,6 +567,7 @@ private fun SwarPlayPracticeRoot(
 
                 Button(
                     onClick = {
+                        manual = false
                         if (hasCameraPermission) step = PracticeScreenStep.CALIBRATE
                         else permissionLauncher.launch(Manifest.permission.CAMERA)
                     },
@@ -507,13 +577,13 @@ private fun SwarPlayPracticeRoot(
 
                 if ((isHand && handProfile.autoConfirmEnabled) || (!isHand && headProfile.acceptedSides.isNotEmpty())) {
                     OutlinedButton(
-                        onClick = { startPracticeSessionNow() },
+                        onClick = { manual = false; startPracticeSessionNow() },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                     ) { Text("Use Saved Calibration & Play 2048") }
                 }
 
                 OutlinedButton(
-                    onClick = { startPracticeSessionNow() },
+                    onClick = { manual = true; startPracticeSessionNow() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                 ) { Text("Skip Calibration (Play with Manual Fallback)") }
 
@@ -628,7 +698,7 @@ private fun SwarPlayPracticeRoot(
                     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(8.dp)) {
                         Text(
                             when (currentState) {
-                                SessionController.State.FREE_PLAY -> "FREE PLAY (Practice done)"
+                                SessionController.State.FREE_PLAY -> "FREE PLAY"
                                 SessionController.State.PAUSED -> "PAUSED"
                                 SessionController.State.RESTING -> "RESTING (${restRemainingSec}s)"
                                 else -> "Prompts: $promptsUsed / $promptLimit"
@@ -667,7 +737,7 @@ private fun SwarPlayPracticeRoot(
                 }
 
                 // Compact live camera preview during practice (released in Free Play)
-                if (currentState != SessionController.State.FREE_PLAY && hasCameraPermission) {
+                if (useCamera) {
                     CameraWithOverlay(
                         onPreviewReady = { previewViewRef = it },
                         isHand = isHand,
@@ -727,6 +797,9 @@ private fun SwarPlayPracticeRoot(
                             ) { Text("Pause / Cancel") }
                             OutlinedButton(
                                 onClick = {
+                                    session.stop()
+                                    saveSessionIfNeeded("Recalibrating.")
+                                    manual = false
                                     step = PracticeScreenStep.CALIBRATE
                                 },
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
@@ -748,22 +821,7 @@ private fun SwarPlayPracticeRoot(
                             listOf(GameAction.LEFT, GameAction.UP, GameAction.RIGHT, GameAction.DOWN).forEach { dir ->
                                 Button(
                                     onClick = {
-                                        if (session.choose(dir)) {
-                                            if (session.state == SessionController.State.FREE_PLAY) {
-                                                val moved = session.accessibleMove()
-                                                if (moved != null) executeMoveOnBoard(moved, fromFallback = false)
-                                            } else if (session.state == SessionController.State.AWAITING_CUE) {
-                                                if (isHand) {
-                                                    handDetector.updateProfile(handProfile)
-                                                    handDetector.arm()
-                                                } else {
-                                                    headDetector.updateProfile(headProfile)
-                                                    headDetector.presentCue(headCueSide)
-                                                }
-                                                statusMessage = "Move ${dir.name} is ready. Perform your movement or tap Play this move."
-                                            }
-                                            sessionTick++
-                                        }
+                                        chooseDirection(dir)
                                     },
                                     modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                                     shape = RoundedCornerShape(12.dp)
@@ -830,6 +888,28 @@ private fun SwarPlayPracticeRoot(
                 ) { Text("Back to Home (History Saved)") }
             }
         }
+    }
+    if (step == PracticeScreenStep.PLAY) {
+        BoardSwitch(currentState,controls.scanMs) { choice ->
+            if (currentState != session.state) return@BoardSwitch
+            when (choice) {
+                BoardChoice.SKIP -> {
+                    handDetector.disarm(); headDetector.stop()
+                    session.skipAndMove()?.let { executeMoveOnBoard(it,true) }
+                }
+                BoardChoice.END -> { session.endPractice(); stopCamera() }
+                BoardChoice.PAUSE -> { session.pause(); stopCamera() }
+                BoardChoice.RESUME -> session.resume()
+                BoardChoice.STOP -> {
+                    session.stop(); stopCamera()
+                    saveSessionIfNeeded("Stopped by player.")
+                    step = PracticeScreenStep.SUMMARY
+                }
+                else -> choice.move?.let(::chooseDirection)
+            }
+            sessionTick++
+        }
+    }
     }
 }
 

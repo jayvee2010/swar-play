@@ -68,7 +68,7 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
             val activeScanner = scanner ?: return
             if (foregroundPackage == allowedProfile?.packageName &&
                 session.state != SessionController.State.STOPPED) {
-                if (activeScanner.tick()) refreshScanner()
+                if (switchRouter.pressedSource == null && activeScanner.tick()) refreshScanner()
             }
             scanHandler.postDelayed(this, 100L)
         }
@@ -80,7 +80,7 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
     /** For teammates: feed edges from one user-approved/calibrated source. */
     fun onSwitchDown(source: SwitchSource): Boolean {
         val activeScanner = scanner ?: return false
-        if (source != SwitchSource.TOUCH &&
+        if (source !in listOf(SwitchSource.TOUCH,SwitchSource.EXTERNAL_SWITCH) &&
             allowedProfile?.packageName != packageName) return false
         if (foregroundPackage != allowedProfile?.packageName ||
             session.state == SessionController.State.STOPPED || gestureInFlight) return false
@@ -93,15 +93,18 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
             activeScanner.release()
         }
         if (!switchRouter.press(source)) return false
-        val effect = activeScanner.press()
-        if (effect != null) handleSwitchEffect(effect)
-        refreshScanner()
+        // Freeze the current highlight. A cancelled press never reaches the scanner.
         return true
     }
 
     fun onSwitchUp(source: SwitchSource) {
         if (!switchRouter.release(source)) return
-        scanner?.release()
+        val current = scanner ?: return
+        if (foregroundPackage != allowedProfile?.packageName || gestureInFlight ||
+            session.state == SessionController.State.STOPPED) return
+        val effect = current.press()
+        current.release()
+        if (effect != null) handleSwitchEffect(effect)
         refreshScanner()
     }
 
@@ -122,7 +125,8 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
             KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
                 onSwitchDown(SwitchSource.EXTERNAL_SWITCH)
             }
-            KeyEvent.ACTION_UP -> onSwitchUp(SwitchSource.EXTERNAL_SWITCH)
+            KeyEvent.ACTION_UP -> if (event.isCanceled) switchRouter.release(SwitchSource.EXTERNAL_SWITCH)
+                else onSwitchUp(SwitchSource.EXTERNAL_SWITCH)
         }
         return true
     }
@@ -204,7 +208,9 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
             }
             SingleSwitchScanner.Effect.Stop -> stopControls()
             SingleSwitchScanner.Effect.ChangeInput -> {
-                val available = SwitchSource.entries
+                val available = if (allowedProfile?.packageName == packageName)
+                    listOf(SwitchSource.TOUCH,SwitchSource.EXTERNAL_SWITCH,SwitchSource.HEAD,SwitchSource.HUM)
+                else listOf(SwitchSource.TOUCH,SwitchSource.EXTERNAL_SWITCH)
                 val next = available[(available.indexOf(switchRouter.selectedSource) + 1) % available.size]
                 switchRouter.select(next)
                 refreshOverlay("Input changed to ${next.name}. Enable that detector separately; touch backup stays available.")
@@ -286,7 +292,15 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (android.os.Build.VERSION.SDK_INT >= 30 && event != null) rope?.event(event)
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            foregroundPackage = event.packageName?.toString()
+            val next = event.packageName?.toString()
+            if (foregroundPackage != next) {
+                switchRouter.reset()
+                if (activeExternalConfig != null && foregroundPackage == allowedProfile?.packageName) {
+                    stopControls()
+                    return
+                }
+            }
+            foregroundPackage = next
         }
     }
 
@@ -358,6 +372,15 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
             scanButton = controlButton("ACTIVATE / single switch") {
                 onSwitchPulse(SwitchSource.TOUCH)
             }.also {
+                it.setOnTouchListener { _, event ->
+                    when (event.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> onSwitchDown(SwitchSource.TOUCH)
+                        android.view.MotionEvent.ACTION_UP -> onSwitchUp(SwitchSource.TOUCH)
+                        android.view.MotionEvent.ACTION_CANCEL, android.view.MotionEvent.ACTION_POINTER_DOWN ->
+                            switchRouter.release(SwitchSource.TOUCH)
+                    }
+                    true
+                }
                 it.textSize = 17f
                 it.minHeight = (resources.displayMetrics.density * 56).toInt()
                 panel.addView(it)
@@ -397,7 +420,15 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
         if (scanner == null) panel.addView(controls)
         val safety = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         safety.addView(controlButton("Pause / resume") {
-            if (session.state == SessionController.State.PAUSED) session.resume() else session.pause()
+            switchRouter.reset()
+            if (session.state == SessionController.State.PAUSED) {
+                session.resume()
+                scanner?.start()
+            } else {
+                session.pause()
+                scanner?.pauseExternally()
+            }
+            refreshScanner()
             refreshOverlay("Practice state updated.")
         })
         safety.addView(controlButton("STOP") { stopControls() })
@@ -545,6 +576,7 @@ class SwarAccessibilityService : AccessibilityService(), ExternalGameBridge {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0L, computed.durationMs))
             .build()
+        switchRouter.reset()
         scanner?.awaitingGestureOutcome()
         refreshScanner()
         gestureInFlight = true

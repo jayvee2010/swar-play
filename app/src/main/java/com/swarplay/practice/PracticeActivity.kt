@@ -15,6 +15,10 @@ import com.swarplay.adaptive.AccessActivity
 import com.swarplay.game.SwarAccessibilityService
 
 class PracticeActivity : ComponentActivity() {
+    private val kind by lazy {
+        com.swarplay.adaptive.ActivityKind.entries.firstOrNull { it.name == intent.getStringExtra("activityKind") }
+            ?: com.swarplay.adaptive.ActivityKind.WORDS
+    }
     private var pair = false
     private var hi = true
     private var speed = 0L
@@ -39,7 +43,7 @@ class PracticeActivity : ComponentActivity() {
     }
     override fun onStart() {
         super.onStart()
-        speed = AccessStore(this).approved(AccessStore.touchRoutes)?.intervalMs ?: 0L
+        speed = AccessStore(this).plan(kind).scanMs
         visible = true
         transferred = false
         home()
@@ -92,9 +96,9 @@ class PracticeActivity : ComponentActivity() {
         })
     }
     private fun home(status: String = "") {
-        page("Words & picture recall")
+        page(kind.title + " · Cut the Rope")
         if (status.isNotBlank()) note(status)
-        note("Cut the Rope · original Android edition. Sample plans use one prompt, then Free Play. Stop at any time.")
+        note("Cut the Rope · original Android edition. Practice uses one sample prompt, then Free Play. Stop at any time.")
         val choices = if (pair) RopeOpening.pair else RopeOpening.single
         button(if (pair) "B · Two ropes → switch to A" else "A · One rope → switch to B") { pair = !pair; home() }
         button(if (hi) "हिन्दी clues → English" else "English clues → हिन्दी") { hi = !hi; forget(); home() }
@@ -108,9 +112,10 @@ class PracticeActivity : ComponentActivity() {
         if (speed > 0) note("Hold Select to freeze the highlight. Release to choose.")
         note(if (profile == null) "Words · manual confirmation available" else "Personal voice examples ready for one turn")
         val modes = listOf(null to "Free Play", Cue.WORD to "Words", Cue.RECALL to
-            if (pair) "Picture recall" else "Object recognition")
+            if (pair) "Picture recall" else "Object recognition").filter { it.first == kind.task || it.first == null }
         heading("Try without swiping")
         for ((cue,label) in modes) button("Preview · $label") { launch(Setup(choices,cue,hi,speed),true) }
+        if (kind.task == Cue.WORD) {
         heading("Personal word · optional")
         note("Use a quiet room. Mute game audio before setup. Audio stays in memory only. Similarity always needs your confirmation. Stop if tired or uncomfortable.")
         button("Set up microphone") {
@@ -118,6 +123,7 @@ class PracticeActivity : ComponentActivity() {
                 arrayOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.POST_NOTIFICATIONS)
                 else arrayOf(Manifest.permission.RECORD_AUDIO))
             else { forget(); enrol() }
+        }
         }
         heading("On the game")
         note("Android 11+ · Enable SwarPlay to display controls and send one taught swipe. Finish onboarding first. Manually reset before each test. Only arm on a matching stationary level. Stop on ads or menus.")
